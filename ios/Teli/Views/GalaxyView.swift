@@ -74,6 +74,8 @@ struct GalaxyView: View {
     @State private var lastHood: Int?
     @State private var dragLast: CGSize = .zero
     @State private var pinchLast: CGFloat = 1
+    /// How far the zoom control has been dragged so far, while it's being dragged.
+    @State private var zoomDrag: CGFloat?
     @State private var mapSize: CGSize = .zero
     @State private var targets = Targets()
 
@@ -97,7 +99,15 @@ struct GalaxyView: View {
                         topBar(size: geo.size)
                         if anyFilter { activeChips }
                     }
-                    VStack { Spacer(); card }
+                    VStack(spacing: 10) {
+                        Spacer()
+                        if sky.isReady {
+                            HStack { Spacer(); zoomControl(size: geo.size) }
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, focus == nil ? 14 : 0)
+                        }
+                        card
+                    }
                 }
                 .onAppear {
                     mapSize = geo.size
@@ -258,6 +268,72 @@ struct GalaxyView: View {
         cam.s = min(cam.fit * 140, max(cam.fit * 0.8, cam.s * f))
         cam.x = clamp01(wx - (p.x - size.width / 2) / cam.s)
         cam.y = clamp01(wy - (p.y - size.height / 2) / cam.s)
+    }
+
+    /// The middle of the part of the map you can see, above any card.
+    private func middle(_ size: CGSize) -> CGPoint {
+        CGPoint(x: size.width / 2, y: (size.height - (focus == nil ? 0 : 230)) / 2)
+    }
+
+    /// Zooms by `f` about the middle, gliding there.
+    private func stepZoom(_ f: Double, size: CGSize) {
+        guard cam.s > 0 else { return }
+        let from = currentCam(Date())
+        cam = from
+        zoom(at: middle(size), by: f, size: size)
+        let to = cam
+        flight = Flight(from: from, to: to, start: Date())
+        Task {
+            try? await Task.sleep(for: .milliseconds(720))
+            if flight?.to == to {
+                flight = nil
+                settle()
+            }
+        }
+    }
+
+    /// Zoom without pinching: tap + or −, or press anywhere on it and drag up to zoom in, down to zoom out.
+    private func zoomControl(size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            Image(systemName: "plus").frame(width: 46, height: 46)
+            Capsule().fill(Theme.text3).frame(width: 16, height: 3)
+            Image(systemName: "minus").frame(width: 46, height: 46)
+        }
+        .font(.system(size: 17, weight: .bold))
+        .foregroundStyle(.white)
+        .background(Capsule().fill(.regularMaterial))
+        .overlay(Capsule().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
+        .contentShape(Capsule())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if zoomDrag == nil && abs(v.translation.height) < 5 { return }
+                    flight = nil
+                    if !moving { moving = true }
+                    let dy = v.translation.height - (zoomDrag ?? 0)
+                    zoomDrag = v.translation.height
+                    zoom(at: middle(size), by: exp(-dy / 110), size: size)
+                }
+                .onEnded { v in
+                    if zoomDrag == nil {
+                        // A tap: the top half zooms in, the bottom half out.
+                        stepZoom(v.startLocation.y < 47.5 ? 1.8 : 1 / 1.8, size: size)
+                    } else {
+                        zoomDrag = nil
+                        settle()
+                    }
+                }
+        )
+        .accessibilityElement()
+        .accessibilityLabel("Zoom")
+        .accessibilityHint("Swipe up or down to zoom in or out")
+        .accessibilityAdjustableAction { d in
+            switch d {
+            case .increment: stepZoom(1.8, size: size)
+            case .decrement: stepZoom(1 / 1.8, size: size)
+            @unknown default: break
+            }
+        }
     }
 
     /// The first layout can come with no size yet; fit the map once it has one, or it stays blank.
@@ -471,8 +547,9 @@ struct GalaxyView: View {
             return
         }
 
-        // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads over bright patches.
-        var boxes: [CGRect] = []
+        // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
+        // over bright patches. None go under the zoom control, bottom right.
+        var boxes: [CGRect] = [CGRect(x: size.width - 72, y: size.height - bottom - 125, width: 72, height: 125)]
         func fits(_ r: CGRect) -> Bool {
             guard r.minX > 4, r.minY > 64, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }

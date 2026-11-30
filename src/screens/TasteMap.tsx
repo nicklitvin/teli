@@ -10,7 +10,7 @@ import { useNav } from '../nav';
 import { BookmarkIcon, ChevronDown, FilterIcon, PlanetIcon, RefreshIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterChips, ReviewFilterGroups } from '../components/ReviewFilters';
-import { SkyMap, WHOLE_SKY, type FlyTo, type Show } from '../components/SkyMap';
+import { SkyMap, WHOLE_SKY, ZoomControl, type FlyTo, type Show, type Zoomer } from '../components/SkyMap';
 import { Screen, Segmented } from '../components/ui';
 
 const SHOWS: { value: Show; label: string }[] = [
@@ -86,6 +86,7 @@ export function TasteMap({ active }: { active: boolean }) {
   const [unfolded, setUnfolded] = useState<Dimension[]>([]);
   const [focus, setFocus] = useState<Focus>(null);
   const [fly, setFly] = useState<FlyTo | null>(null);
+  const zoomer = useRef<Zoomer | null>(null);
   const lastHood = useRef<number | null>(null);
   const [names, setNames] = usePref<'on' | 'off'>('teli:sky-names', 'on', ['on', 'off']);
   const [posters, setPosters] = usePref<'on' | 'off'>('teli:sky-posters', 'off', ['on', 'off']);
@@ -253,7 +254,7 @@ export function TasteMap({ active }: { active: boolean }) {
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
           selected={focus?.kind === 'title' ? focus.i : null} fly={fly} bottom={focus?.kind === 'title' ? 110 : focus ? 220 : 0}
           show={show} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
-          onHood={(h) => setFocus({ kind: 'hood', hood: h })}
+          onHood={(h) => setFocus({ kind: 'hood', hood: h })} zoom={zoomer}
           onPick={(i) => setFocus(i === null ? (focus?.kind === 'hood' ? focus : null) : { kind: 'title', i })} />
       ) : (
         <p className="theater-empty">The map needs rebuilding: run <code>npm run map</code>.</p>
@@ -337,7 +338,10 @@ export function TasteMap({ active }: { active: boolean }) {
         </div>
       )}
 
-      {card && <div className="sky-bottom">{card}</div>}
+      <div className="sky-bottom">
+        {HAS_MAP && <ZoomControl zoom={zoomer} />}
+        {card}
+      </div>
     </Screen>
   );
 }

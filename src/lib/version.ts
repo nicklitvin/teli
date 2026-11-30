@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.10.0',
+    date: '2026-11-30',
+    items: [
+      'For You leaves out your watchlist, and saving a card takes it out of the feed',
+      'Switching Discover on or off starts the feed from the top',
+      'Galaxy: a zoom control in the bottom right: tap + or −, or drag it up to zoom in and down to zoom out',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-11-19',
     items: [

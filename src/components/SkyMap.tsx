@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { Rating } from '../types';
 import { CATALOG, ORDER, imageSrc } from '../lib/catalog';
 import { EXTENT, HOODS, sky, type Hood } from '../lib/skymap';
+import { MinusIcon, PlusIcon } from './Icons';
 
 /** Where to point the view: a spot and how much of the map around it to show. `key` makes a repeat request fly again. */
 export interface FlyTo { x: number; y: number; w: number; h: number; key: number }
+/** Zooms the map about the middle of what you can see: `drag` by a factor right away, `step` gliding there. */
+export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void }
 
 const VERDICT_COLOR = { good: '#2fd393', ok: '#f8b940', bad: '#fb6b8a', dnf: '#9aa0c8' };
 const LINK = 0.045; // constellation lines longer than this (in map units) aren't drawn
@@ -86,7 +89,7 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * off, your own stars and watchlist rings are what you can tap. `show` narrows the dots to the
  * titles you've rated (`seen`, the indices of all of them) or the ones you haven't.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, show = 'all', names = true, posters = false, focusHood = null }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, show = 'all', names = true, posters = false, focusHood = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
   /** Every title you've rated, by map index, so `show: 'unseen'` can leave them out. */
@@ -109,6 +112,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   onHood?: (h: Hood) => void;
   /** The neighbourhood whose card is open, drawn brighter. */
   focusHood?: number | null;
+  /** Filled in with a way to zoom, for the zoom control. */
+  zoom?: RefObject<Zoomer | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // `under`: how much of the canvas the tab bar covers, so names stay above it.
@@ -284,8 +289,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     }
 
     // Labels in screen space, skipping any that would overlap one already placed. Each sits on a
-    // dark pill or halo so it reads over bright patches.
-    const boxes: [number, number, number, number][] = [];
+    // dark pill or halo so it reads over bright patches. None go under the zoom control.
+    const boxes: [number, number, number, number][] = [[c.w - 72, c.h - Math.max(bottom, c.under) - 140, 72, 140]];
     const fits = (x: number, y: number, w: number, h: number) => {
       if (x < 4 || y < 64 || x + w > c.w - 4 || y + h > c.h - 4 - Math.max(bottom, c.under)) return false;
       if (boxes.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + h > by)) return false;
@@ -482,18 +487,11 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
   useEffect(redraw);
 
-  // Fly to a requested spot, zoomed so its area fills most of the view.
-  useEffect(() => {
-    if (!fly) return;
+  /** Eases the view to a spot and zoom. */
+  const glide = (to: { x: number; y: number; s: number }, ms = reduceMotion() ? 0 : 700) => {
     const c = cam.current;
-    if (!c.fit) return;
-    const room = c.h - state.current.bottom;
-    const s = fly.w >= 1 ? c.fit : Math.max(c.fit * 1.5, Math.min(c.fit * 40, Math.min(c.w / Math.max(fly.w, 0.004), room / Math.max(fly.h, 0.004)) * 0.7));
-    // Centre the spot in the part of the screen the card doesn't cover.
-    const to = fly.w >= 1 ? { x: EXTENT.x, y: EXTENT.y } : { x: fly.x, y: fly.y + state.current.bottom / 2 / s };
     const from = { x: c.x, y: c.y, s: c.s };
     const t0 = performance.now();
-    const ms = reduceMotion() ? 0 : 700;
     cancelAnimationFrame(anim.current);
     if (ms) stir();
     const step = (now: number) => {
@@ -502,12 +500,23 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       c.x = from.x + (to.x - from.x) * e;
       c.y = from.y + (to.y - from.y) * e;
       // Zoom in log space, so it doesn't rush the last bit.
-      c.s = Math.exp(Math.log(from.s) + (Math.log(s) - Math.log(from.s)) * e);
+      c.s = Math.exp(Math.log(from.s) + (Math.log(to.s) - Math.log(from.s)) * e);
       draw();
       if (k < 1) anim.current = requestAnimationFrame(step);
       else if (ms) still(0);
     };
     anim.current = requestAnimationFrame(step);
+  };
+
+  // Fly to a requested spot, zoomed so its area fills most of the view.
+  useEffect(() => {
+    if (!fly) return;
+    const c = cam.current;
+    if (!c.fit) return;
+    const room = c.h - state.current.bottom;
+    const s = fly.w >= 1 ? c.fit : Math.max(c.fit * 1.5, Math.min(c.fit * 40, Math.min(c.w / Math.max(fly.w, 0.004), room / Math.max(fly.h, 0.004)) * 0.7));
+    // Centre the spot in the part of the screen the card doesn't cover.
+    glide(fly.w >= 1 ? { x: EXTENT.x, y: EXTENT.y, s } : { x: fly.x, y: fly.y + state.current.bottom / 2 / s, s });
     return () => cancelAnimationFrame(anim.current);
   }, [fly?.key]);
 
@@ -589,6 +598,33 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     onPick(pick);
   };
 
+  // The zoom control zooms about the middle of the map you can see (above any card or the tab bar).
+  const middle = () => {
+    const c = cam.current;
+    return { x: c.w / 2, y: (c.h - Math.max(state.current.bottom, c.under)) / 2 };
+  };
+  if (zoom) {
+    zoom.current = {
+      drag(f) {
+        cancelAnimationFrame(anim.current);
+        stir();
+        const m = middle();
+        zoomAt(m.x, m.y, f);
+      },
+      done() { still(); },
+      step(f) {
+        const c = cam.current;
+        if (!c.fit) return;
+        const m = middle();
+        const wx = c.x + (m.x - c.w / 2) / c.s;
+        const wy = c.y + (m.y - c.h / 2) / c.s;
+        const s = Math.max(c.fit * 0.8, Math.min(c.fit * MAX_ZOOM, c.s * f));
+        const in01 = (v: number) => Math.max(0, Math.min(1, v));
+        glide({ x: in01(wx - (m.x - c.w / 2) / s), y: in01(wy - (m.y - c.h / 2) / s), s }, reduceMotion() ? 0 : 320);
+      },
+    };
+  }
+
   useEffect(() => {
     const el = canvas.current!;
     const wheel = (e: WheelEvent) => {
@@ -605,6 +641,50 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   return (
     <canvas ref={canvas} className="sky-canvas" role="img" aria-label="Map of every title, with your ratings as constellations"
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+  );
+}
+
+/**
+ * Zoom without pinching: tap + or −, or press anywhere on it and drag up to zoom in, down to zoom out.
+ */
+export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
+  const drag = useRef<{ id: number; from: number; y: number; moved: boolean } | null>(null);
+  // A drag that started on + or − shouldn't also count as a tap on it.
+  const dragged = useRef(false);
+  const [on, setOn] = useState(false);
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragged.current = false;
+    drag.current = { id: e.pointerId, from: e.clientY, y: e.clientY, moved: false };
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.moved) {
+      if (Math.abs(e.clientY - d.from) < 5) return;
+      d.moved = dragged.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setOn(true);
+    }
+    zoom.current?.drag(Math.exp(-(e.clientY - d.y) / 110));
+    d.y = e.clientY;
+  };
+  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) {
+      setOn(false);
+      zoom.current?.done();
+    }
+  };
+  const step = (f: number) => { if (!dragged.current) zoom.current?.step(f); };
+  return (
+    <div className={`zoom-ctl ${on ? 'on' : ''}`} role="group" aria-label="Zoom" title="Tap to zoom, or drag up and down"
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <button onClick={() => step(1.8)} aria-label="Zoom in"><PlusIcon size={18} strokeWidth={2.4} /></button>
+      <i aria-hidden="true" />
+      <button onClick={() => step(1 / 1.8)} aria-label="Zoom out"><MinusIcon size={18} strokeWidth={2.4} /></button>
+    </div>
   );
 }
 

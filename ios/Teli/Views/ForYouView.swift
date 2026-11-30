@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// A full-screen feed of recommendations, one per page. Discover switches to well-known titles
-/// from genres and themes you haven't rated yet. Pull down on the first card for a fresh deal.
-/// Hiding a card re-deals the ones ahead without anything related to it for the next page.
+/// A full-screen feed of recommendations, one per page, leaving out your watchlist. Discover
+/// switches to well-known titles from genres and themes you haven't rated yet, starting from the
+/// top. Pull down on the first card for a fresh deal. Hiding a card re-deals the ones ahead without
+/// anything related to it for the next page.
 struct ForYouView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -33,7 +34,7 @@ struct ForYouView: View {
     /// After you hide a card: keep the ones you've scrolled through and re-deal what's ahead.
     private func redealAhead() {
         guard !discovering, let at = current.flatMap({ id in feed.firstIndex { $0.id == id } }) else { return deal() }
-        let start = feed.prefix(at + 1).filter { store.ratings[$0.id] == nil && !store.isDismissed($0.id) }
+        let start = feed.prefix(at + 1).filter { store.ratings[$0.id] == nil && !store.isDismissed($0.id) && !store.isSaved($0.id) }
         feed = Recommender.shared.shuffle(store.recommendations, seed: seed, seen: seen,
                                           avoid: Array(store.data.dismissed.reversed()), start: Array(start))
     }
@@ -55,8 +56,8 @@ struct ForYouView: View {
     // MARK: Feed
 
     private var visible: [Rec] {
-        // Rated, saved-and-rated or hidden titles drop out of the feed right away.
-        feed.filter { store.ratings[$0.id] == nil && !store.isDismissed($0.id) }
+        // Rated, saved or hidden titles drop out of the feed right away.
+        feed.filter { store.ratings[$0.id] == nil && !store.isDismissed($0.id) && !store.isSaved($0.id) }
     }
 
     /// Every card is exactly as tall as the scroll view, which runs edge to edge (under the status
@@ -88,6 +89,8 @@ struct ForYouView: View {
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
             .ignoresSafeArea()
+            // A fresh scroll view for each mode, so switching starts from the first card.
+            .id(discovering)
         }
         .refreshable {
             seed = UInt32.random(in: 0...UInt32.max)
@@ -96,6 +99,7 @@ struct ForYouView: View {
         }
         .overlay(alignment: .topTrailing) {
             Button {
+                current = nil
                 discovering.toggle()
                 seed = UInt32.random(in: 0...UInt32.max)
                 deal()
@@ -191,12 +195,16 @@ private struct ReelCard: View {
                             .background(Capsule().fill(Theme.glow))
                             .foregroundStyle(Theme.onGlow)
                     }
-                    Button { store.toggleWatchlist(t.id) } label: {
-                        Image(systemName: store.isSaved(t.id) ? "bookmark.fill" : "bookmark")
+                    // Saving takes the card out of the feed, like hiding it.
+                    Button {
+                        store.toggleWatchlist(t.id)
+                        router.notify("Saved \(t.title) to your watchlist")
+                    } label: {
+                        Image(systemName: "bookmark")
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(.ultraThinMaterial))
                     }
-                    .accessibilityLabel(store.isSaved(t.id) ? "Remove from watchlist" : "Save to watchlist")
+                    .accessibilityLabel("Save to watchlist")
                     Button {
                         store.toggleDismissed(t.id)
                         router.notify("Hid \(t.title)")

@@ -49,12 +49,17 @@ export function ForYou({ active, onSearch }: { active: boolean; onSearch: () => 
     viewed.current = [];
     setDeal({ seed: newSeed(), seen: loadSeen() });
   };
-  const feed = useMemo(() => {
+  const dealt = useMemo(() => {
     if (mode === 'discover') return discover(ratings, dismissed, recs, deal.seed, deal.seen);
     const byId = new Map(recs.map((r) => [r.title.id, r]));
     const start = viewed.current.map((id) => byId.get(id)).filter((r): r is Rec => !!r);
     return shuffle(recs, deal.seed, deal.seen, [...data.dismissed].reverse(), start);
   }, [mode, ratings, dismissed, data.dismissed, recs, deal]);
+  // What's on your watchlist stays out of the feed, and a card you save leaves it (the rest keep their order).
+  const feed = useMemo(() => {
+    const saved = new Set(data.watchlist);
+    return dealt.filter((r) => !saved.has(r.title.id));
+  }, [dealt, data.watchlist]);
   const lastSeen = useRef(-1);
   useEffect(() => {
     lastSeen.current = 0;
@@ -212,13 +217,17 @@ export function ForYou({ active, onSearch }: { active: boolean; onSearch: () => 
 
 /** One recommendation, filling the screen: art behind, details and actions over the bottom. */
 function Reel({ rec, discovering }: { rec: Rec; discovering: boolean }) {
-  const { data, toggleWatchlist, toggleDismissed } = useStore();
+  const { toggleWatchlist, toggleDismissed } = useStore();
   const nav = useNav();
   const t = rec.title;
-  const saved = data.watchlist.includes(t.id);
   const hide = () => {
     toggleDismissed(t.id);
     nav.notify(`Hid ${t.title}`, () => toggleDismissed(t.id));
+  };
+  // Saved titles leave the feed, like hidden ones.
+  const save = () => {
+    toggleWatchlist(t.id);
+    nav.notify(`Saved ${t.title} to your watchlist`, () => toggleWatchlist(t.id));
   };
   return (
     <article className={`reel ${discovering ? 'discovering' : ''}`} aria-label={t.title}>
@@ -232,8 +241,8 @@ function Reel({ rec, discovering }: { rec: Rec; discovering: boolean }) {
         {discovering && <p className="reel-why">New territory for you{rec.close ? ', but close to things you love' : ''}</p>}
         <div className="reel-actions">
           <button className="reel-btn primary" onClick={() => nav.openRate(t.id)}><StarIcon size={16} /> Seen it</button>
-          <button className={`reel-btn ${saved ? 'on' : ''}`} onClick={() => toggleWatchlist(t.id)} aria-pressed={saved}>
-            <BookmarkIcon size={17} filled={saved} /> {saved ? 'Saved' : 'Save'}
+          <button className="reel-btn" onClick={save}>
+            <BookmarkIcon size={17} /> Save
           </button>
           <button className="reel-btn icon" onClick={hide} aria-label="Not interested"><EyeSlashIcon size={17} /></button>
         </div>

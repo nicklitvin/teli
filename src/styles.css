@@ -678,7 +678,22 @@ h1, h2, h3, p { margin: 0; }
 .chip-scroll { max-height: 122px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
 .sky-chips { position: absolute; z-index: 2; left: var(--gutter); right: var(--gutter); top: calc(var(--safe-top) + 60px); }
 .sky-chips .chip { background: rgba(12, 14, 34, 0.8); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.sky-bottom { position: absolute; z-index: 2; left: var(--gutter); right: var(--gutter); bottom: calc(var(--tabbar-h) + 12px); }
+.sky-bottom {
+  position: absolute; z-index: 2; left: var(--gutter); right: var(--gutter); bottom: calc(var(--tabbar-h) + 12px);
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+.sky-bottom > * { pointer-events: auto; }
+.zoom-ctl {
+  align-self: flex-end; display: flex; flex-direction: column; align-items: center; width: 44px;
+  border-radius: 999px; background: rgba(10, 12, 30, 0.88); border: 1px solid var(--border-hi);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.zoom-ctl.on { border-color: var(--accent); box-shadow: 0 0 20px rgba(139, 123, 255, 0.45); }
+.zoom-ctl button { width: 44px; height: 42px; display: grid; place-items: center; color: #fff; cursor: inherit; }
+.zoom-ctl button:active { color: var(--accent-2); }
+.zoom-ctl i { width: 16px; height: 3px; border-radius: 2px; background: var(--text-3); }
 .sky-card {
   padding: 10px; border-radius: var(--r-lg); background: rgba(10, 12, 30, 0.88); border: 1px solid var(--border-hi);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); animation: fadeIn 0.2s;

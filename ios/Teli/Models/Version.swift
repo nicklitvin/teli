@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.10.0", date: "2026-11-30", items: [
+            "For You leaves out your watchlist, and saving a card takes it out of the feed",
+            "Switching Discover on or off starts the feed from the top",
+            "Galaxy: a zoom control in the bottom right: tap + or −, or drag it up to zoom in and down to zoom out",
+        ]),
         Note(version: "1.9.1", date: "2026-11-19", items: [
             "For You cards fit the screen: the poster, title and buttons no longer run off the sides",
         ]),
