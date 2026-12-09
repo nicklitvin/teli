@@ -32,6 +32,7 @@ final class Thumbs {
 /// haven't, or both, turn names off or put posters beside them, and highlight any mix of genres,
 /// decades, themes and creators on the map itself; the filter sheet says how many titles that
 /// leaves. Uncharted flies you to a neighbourhood you've barely rated that holds a lot of your picks.
+/// Search lives here too: typing lists matches over the map, and tapping one flies to it.
 struct GalaxyView: View {
     enum Show: String, CaseIterable, Identifiable {
         case all = "Both", seen = "Seen", unseen = "Not seen"
@@ -78,6 +79,13 @@ struct GalaxyView: View {
     @State private var zoomDrag: CGFloat?
     @State private var mapSize: CGSize = .zero
     @State private var targets = Targets()
+    /// The neighbourhood Uncharted just flew to: its name is outlined until you move on.
+    @State private var spotHood: Int?
+    @State private var query = ""
+    /// The search results list is up (typing, or the field tapped again with a query in it).
+    @State private var listing = false
+    @State private var adding = false
+    @FocusState private var searchFocused: Bool
 
     private let sky = SkyData.shared
     private let catalog = Catalog.shared
@@ -95,10 +103,6 @@ struct GalaxyView: View {
                         Text("The map needs rebuilding: run npm run map.").foregroundStyle(Theme.text2)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        topBar(size: geo.size)
-                        if anyFilter { activeChips }
-                    }
                     VStack(spacing: 10) {
                         Spacer()
                         if sky.isReady {
@@ -107,6 +111,11 @@ struct GalaxyView: View {
                                 .padding(.bottom, focus == nil ? 14 : 0)
                         }
                         card
+                    }
+                    if showingResults { results(size: geo.size) }
+                    VStack(alignment: .leading, spacing: 10) {
+                        topBar(size: geo.size)
+                        if anyFilter && !showingResults { activeChips }
                     }
                 }
                 .onAppear {
@@ -122,9 +131,28 @@ struct GalaxyView: View {
             .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showFilters) {
-                filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(.ultraThinMaterial)
+                filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
+            }
+            .sheet(isPresented: $adding) {
+                AddTitleView(initial: query, type: nil) { id, added in
+                    adding = false
+                    if added { router.notify("Added to Teli") }
+                    router.open(id)
+                }
+                .presentationBackground(Theme.bg)
             }
             .onChange(of: picks) { lit = Self.highlight(picks, sky: sky, catalog: catalog) }
+            .onChange(of: query) { if !query.isEmpty { listing = true } }
+            .onChange(of: searchFocused) { if searchFocused && !query.isEmpty { listing = true } }
+            .onChange(of: router.focusSearch, initial: true) {
+                guard router.focusSearch else { return }
+                router.focusSearch = false
+                Task {
+                    // Wait for the tab switch, or the field isn't there to focus yet.
+                    try? await Task.sleep(for: .milliseconds(350))
+                    searchFocused = true
+                }
+            }
         }
     }
 
@@ -197,7 +225,7 @@ struct GalaxyView: View {
         let links = Self.constellations(rated.map(\.i), sky: sky)
         let byHood = Self.byHood(sky)
         let show = self.show
-        let focusHood = focusedHood
+        let focusHood = focusedHood ?? spotHood
         let selected = selectedTitle
         let bottom: CGFloat = focus == nil ? 0 : 230
         let targets = self.targets
@@ -218,8 +246,11 @@ struct GalaxyView: View {
             DragGesture(minimumDistance: 4)
                 .onChanged { v in
                     flight = nil
-                    if !moving { moving = true }
-                    let d = CGSize(width: v.translation.width - dragLast.width, height: v.translation.height - dragLast.height)
+                    if !moving {
+                        moving = true
+                        searchFocused = false
+                    }
+                    let d =CGSize(width: v.translation.width - dragLast.width, height: v.translation.height - dragLast.height)
                     dragLast = v.translation
                     cam.x = clamp01(cam.x - d.width / cam.s)
                     cam.y = clamp01(cam.y - d.height / cam.s)
@@ -292,18 +323,32 @@ struct GalaxyView: View {
         }
     }
 
-    /// Zoom without pinching: tap + or −, or press anywhere on it and drag up to zoom in, down to zoom out.
-    private func zoomControl(size: CGSize) -> some View {
-        VStack(spacing: 0) {
-            Image(systemName: "plus").frame(width: 46, height: 46)
-            Capsule().fill(Theme.text3).frame(width: 16, height: 3)
-            Image(systemName: "minus").frame(width: 46, height: 46)
+    /// Glides back out to the whole map.
+    private func flyHome(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let from = currentCam(Date())
+        fitAll(size)
+        let to = cam
+        flight = Flight(from: from, to: to, start: Date())
+        Task {
+            try? await Task.sleep(for: .milliseconds(720))
+            if flight?.to == to {
+                flight = nil
+                settle()
+            }
         }
-        .font(.system(size: 17, weight: .bold))
-        .foregroundStyle(.white)
-        .background(Capsule().fill(.regularMaterial))
-        .overlay(Capsule().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
-        .contentShape(Capsule())
+    }
+
+    /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
+    /// or press on it and drag up to zoom in, down to zoom out.
+    private func zoomControl(size: CGSize) -> some View {
+        Image(systemName: "plus.magnifyingglass")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 46, height: 46)
+            .background(Circle().fill(.regularMaterial))
+            .overlay(Circle().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
+            .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
@@ -316,8 +361,8 @@ struct GalaxyView: View {
                 }
                 .onEnded { v in
                     if zoomDrag == nil {
-                        // A tap: the top half zooms in, the bottom half out.
-                        stepZoom(v.startLocation.y < 47.5 ? 1.8 : 1 / 1.8, size: size)
+                        // A tap: zoom in, or back out to everything once there's no further in to go.
+                        if cam.s >= cam.fit * 100 { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
                     } else {
                         zoomDrag = nil
                         settle()
@@ -379,6 +424,8 @@ struct GalaxyView: View {
     /// A tap only lands on something with a name showing: the title whose dot is within reach (the
     /// nearest, if several) or whose name it's on, else the neighbourhood whose name it's on.
     private func tap(_ p: CGPoint) {
+        searchFocused = false
+        spotHood = nil
         func on(_ r: CGRect) -> Bool { !r.isEmpty && r.insetBy(dx: -6, dy: -6).contains(p) }
         var pick: Int?
         var best = Double.infinity
@@ -549,7 +596,7 @@ struct GalaxyView: View {
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches. None go under the zoom control, bottom right.
-        var boxes: [CGRect] = [CGRect(x: size.width - 72, y: size.height - bottom - 125, width: 72, height: 125)]
+        var boxes: [CGRect] = [CGRect(x: size.width - 70, y: size.height - bottom - 76, width: 70, height: 76)]
         func fits(_ r: CGRect) -> Bool {
             guard r.minX > 4, r.minY > 64, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }
@@ -688,41 +735,106 @@ struct GalaxyView: View {
         var r = Double.random(in: 0..<max(1e-9, scored.reduce(0) { $0 + $1.1 }))
         guard let hood = (scored.first { r -= $0.1; return r <= 0 } ?? scored.first)?.0 else { return }
         lastHood = hood.id
-        openHood(hood, size: size)
-    }
-
-    /// Opens a neighbourhood's card and flies to its biggest patch, close enough in to read titles.
-    private func openHood(_ hood: SkyData.Hood, size: CGSize) {
-        focus = .hood(hood.id)
+        // Just fly there, no card: its biggest patch, close enough in to read titles, its name outlined.
+        focus = nil
+        searchFocused = false
+        spotHood = hood.id
         let p = hood.parts[0]
-        fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: 230)
+        fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: 0)
     }
 
     // MARK: Chrome
 
+    /// Search, Uncharted and the filters. While you type, Uncharted steps aside to give the field room.
     private func topBar(size: CGSize) -> some View {
         HStack(spacing: 10) {
-            Button { uncharted(size: size) } label: {
-                Label("Uncharted", systemImage: "globe.europe.africa.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .padding(.horizontal, 16).frame(height: 42)
-                    .background(Capsule().fill(.ultraThinMaterial))
-                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
+            if !searchFocused {
+                Button { uncharted(size: size) } label: {
+                    Label("Uncharted", systemImage: "globe.europe.africa.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .padding(.horizontal, 14).frame(height: 42)
+                        .background(Capsule().fill(.ultraThinMaterial))
+                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
+                }
+                .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            Spacer()
-            Button { fitAll(size); focus = nil } label: {
-                Image(systemName: "arrow.clockwise").frame(width: 42, height: 42).background(Circle().fill(.ultraThinMaterial))
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
+                TextField("Search", text: $query)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = ""; listing = false } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text3) }
+                        .accessibilityLabel("Clear search")
+                }
             }
-            .accessibilityLabel("Show the whole map")
-            Button { showFilters = true } label: {
-                Image(systemName: "line.3.horizontal.decrease").frame(width: 42, height: 42)
-                    .background(Circle().fill(anyFilter ? AnyShapeStyle(Theme.accent.opacity(0.4)) : AnyShapeStyle(.ultraThinMaterial)))
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(Capsule().fill(.ultraThinMaterial))
+            .overlay(Capsule().strokeBorder(searchFocused ? Theme.accent.opacity(0.6) : Theme.border))
+            if searchFocused || showingResults {
+                Button("Cancel") { searchFocused = false; listing = false }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accentText)
+            } else {
+                Button { showFilters = true } label: {
+                    Image(systemName: "line.3.horizontal.decrease").frame(width: 42, height: 42)
+                        .background(Circle().fill(anyFilter ? AnyShapeStyle(Theme.accent.opacity(0.4)) : AnyShapeStyle(.ultraThinMaterial)))
+                }
+                .accessibilityLabel("Filters")
             }
-            .accessibilityLabel("Filters")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 6)
+        .animation(.snappy(duration: 0.25), value: searchFocused)
+    }
+
+    // MARK: Search
+
+    private var showingResults: Bool { listing && !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// What you searched for, as a list over the map. Tapping one flies to it on the map.
+    private func results(size: CGSize) -> some View {
+        let found = SearchIndex.shared.search(query, type: nil, genres: [])
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        return ScrollView {
+            LazyVStack(spacing: 12) {
+                if found.isEmpty {
+                    EmptyState(icon: "magnifyingglass", title: "No results", message: "Nothing matches “\(typed)”. Try a title, director, or genre.")
+                }
+                ForEach(found.prefix(100)) { t in
+                    TitleCard(title: t, review: store.data.reviews[t.id]) {
+                        if store.ratings[t.id] == nil { SaveRateButtons(id: t.id) }
+                    }
+                    .onTapGesture { reveal(t) }
+                }
+                Button { adding = true } label: {
+                    Label("Can’t find it? Add “\(typed)”", systemImage: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(maxWidth: .infinity).frame(height: 48)
+                        .background(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 62)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Theme.bg.opacity(0.97).ignoresSafeArea())
+        .transition(.opacity)
+    }
+
+    /// Closes the list and flies to a title on the map, or opens it if it isn't on the map.
+    private func reveal(_ t: Title) {
+        searchFocused = false
+        listing = false
+        guard let i = catalog.order(of: t.id), i < sky.count, mapSize != .zero else { return router.open(t.id) }
+        spotHood = nil
+        focus = .title(i)
+        fly(to: CGPoint(x: sky.xs[i], y: sky.ys[i]), span: 0.02, size: mapSize, bottom: 230)
     }
 
     /// The filters in use, as chips you can tap to remove.
@@ -755,56 +867,82 @@ struct GalaxyView: View {
         return base + off + across
     }
 
+    /// The map filters, in the app's own look: cards on the deep navy, each section folding open to
+    /// its full set of chips (the sheet scrolls, the sections don't).
     private var filters: some View {
         NavigationStack {
-            Form {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                     Text("\(shownCount.formatted()) of \(sky.count.formatted()) titles shown")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accentText)
                         .contentTransition(.numericText())
                         .animation(.snappy, value: shownCount)
-                }
-                Section {
-                    Picker("Show", selection: $show) {
-                        ForEach(Show.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: show) { focus = nil }
-                    Toggle("Names", isOn: $names)
-                    Toggle("Posters", isOn: $posters).disabled(!names)
-                } header: { Text("Show") } footer: { Text(showHint) }
-                ForEach(Dimension.allCases) { d in
-                    let n = picks[d]?.count ?? 0
-                    Section {
-                        DisclosureGroup(isExpanded: Binding(get: { unfolded.contains(d) },
-                                                            set: { if $0 { unfolded.insert(d) } else { unfolded.remove(d) } })) {
-                            if universe(d).count > 24 {
-                                ScrollView { chips(d).padding(.vertical, 8) }.frame(maxHeight: 220)
-                            } else {
-                                chips(d).padding(.vertical, 8)
-                            }
-                        } label: {
-                            HStack {
-                                Text(d.rawValue).font(.system(size: 16, weight: .semibold))
-                                if n > 1 { Text("any of these").font(.system(size: 13)).foregroundStyle(Theme.text3) }
-                                Spacer()
-                                if n > 0 {
-                                    Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onGlow)
-                                        .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22)
-                                        .background(Capsule().fill(Theme.accent))
-                                }
-                            }
+                        .padding(.horizontal, 4)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Picker("Show", selection: $show) {
+                            ForEach(Show.allCases) { Text($0.rawValue).tag($0) }
                         }
+                        .pickerStyle(.segmented)
+                        .onChange(of: show) { focus = nil }
+                        Divider().overlay(Theme.border)
+                        Toggle("Names", isOn: $names)
+                        Toggle("Posters", isOn: $posters).disabled(!names)
+                        Text(showHint).font(.system(size: 13)).foregroundStyle(Theme.text2)
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .tint(Theme.accent)
+                    .filterCard()
+                    ForEach(Dimension.allCases) { d in
+                        filterSection(d)
                     }
                 }
+                .padding(16)
             }
-            .scrollContentBackground(.hidden)
+            .background(Theme.bg.ignoresSafeArea())
             .navigationTitle("Map filters")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.bg, for: .navigationBar)
             .toolbar {
-                if anyFilter { ToolbarItem(placement: .confirmationAction) { Button("Clear all") { clearFilters() } } }
+                if anyFilter {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Clear all") { clearFilters() }.foregroundStyle(Theme.accentText)
+                    }
+                }
             }
         }
+    }
+
+    private func filterSection(_ d: Dimension) -> some View {
+        let n = picks[d]?.count ?? 0
+        let open = unfolded.contains(d)
+        return VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) {
+                    if open { unfolded.remove(d) } else { unfolded.insert(d) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(d.rawValue).font(.system(size: 16, weight: .semibold))
+                    if n > 1 { Text("any of these").font(.system(size: 13)).foregroundStyle(Theme.text3) }
+                    Spacer()
+                    if n > 0 {
+                        Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onGlow)
+                            .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22)
+                            .background(Capsule().fill(Theme.glow))
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.text2)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(open ? .isSelected : [])
+            if open { chips(d) }
+        }
+        .filterCard()
     }
 
     private func chips(_ d: Dimension) -> some View {
@@ -885,5 +1023,15 @@ struct GalaxyView: View {
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
         .padding(.horizontal, 12).padding(.bottom, 10)
+    }
+}
+
+private extension View {
+    /// A card like the app's other panels: surface fill, faint border.
+    func filterCard() -> some View {
+        padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border))
     }
 }

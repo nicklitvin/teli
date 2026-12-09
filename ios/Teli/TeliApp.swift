@@ -20,7 +20,7 @@ struct TeliApp: App {
 /// App-wide navigation: which tab is showing, and the title being rated or looked at.
 @Observable
 final class Router {
-    enum Tab: Hashable { case forYou, search, galaxy, crew, profile }
+    enum Tab: Hashable { case forYou, galaxy, crew, profile }
 
     struct Item: Identifiable, Hashable { let id: String }
 
@@ -31,6 +31,8 @@ final class Router {
     var detail: Item?
     /// A short message at the bottom of the screen ("Rated Dune good").
     var toast: String?
+    /// Set to put the cursor in the Galaxy's search field next time it shows.
+    var focusSearch = false
 
     func rate(_ id: String) { rating = Item(id: id) }
     func open(_ id: String) { detail = Item(id: id) }
@@ -54,9 +56,6 @@ struct RootView: View {
             ForYouView()
                 .tabItem { Label("For You", systemImage: "sparkles") }
                 .tag(Router.Tab.forYou)
-            SearchView()
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
-                .tag(Router.Tab.search)
             GalaxyView()
                 .tabItem { Label("Galaxy", systemImage: "globe.americas") }
                 .tag(Router.Tab.galaxy)

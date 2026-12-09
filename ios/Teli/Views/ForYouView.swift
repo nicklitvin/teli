@@ -141,7 +141,7 @@ struct ForYouView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Button { router.tab = .search } label: {
+                Button { router.tab = .galaxy; router.focusSearch = true } label: {
                     Label("Search for something else", systemImage: "magnifyingglass")
                         .frame(maxWidth: .infinity).frame(height: 48)
                         .background(Capsule().fill(Color.white.opacity(0.08)))
@@ -167,7 +167,15 @@ private struct ReelCard: View {
         ZStack(alignment: .bottomLeading) {
             PosterView(title: t, px: 500, showTitle: false)
                 .ignoresSafeArea()
-            LinearGradient(colors: [.black.opacity(0.35), .clear, .clear, .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3))
+                .ignoresSafeArea()
+            // A deep shade under the text, rising well above it, so it reads over bright posters.
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0.3),
+                .init(color: .black.opacity(0.55), location: 0.55),
+                .init(color: .black.opacity(0.85), location: 0.75),
+                .init(color: .black.opacity(0.95), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 10) {
                 if discovering && !rec.frontier.isEmpty {
@@ -219,6 +227,7 @@ private struct ReelCard: View {
                 .padding(.top, 6)
             }
             .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
             .padding(.horizontal, 20)
             .padding(.bottom, 28 + bottomInset)
         }
