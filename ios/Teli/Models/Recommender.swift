@@ -156,12 +156,14 @@ final class Recommender {
         var dot = [Double](repeating: 0, count: catalog.titles.count)
         var touched: [Int] = []
         dots(from: i, into: &dot, touched: &touched)
-        return touched.filter { $0 != i }
-            .map { ($0, dot[$0] / (norms[$0] * norms[i])) }
+        // Typed step by step so the Release compiler can type-check it in time.
+        let scored: [(Int, Double)] = touched.filter { $0 != i }
+            .map { (j: Int) -> (Int, Double) in (j, dot[j] / (norms[j] * norms[i])) }
             .filter { $0.1 >= minSim }
-            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
-            .prefix(limit)
-            .map { catalog.titles[$0.0] }
+        let ranked = scored.sorted { (a: (Int, Double), b: (Int, Double)) -> Bool in
+            a.1 != b.1 ? a.1 > b.1 : a.0 < b.0
+        }
+        return ranked.prefix(limit).map { catalog.titles[$0.0] }
     }
 
     // MARK: Feeds

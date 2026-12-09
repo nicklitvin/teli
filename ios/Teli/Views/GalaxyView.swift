@@ -677,7 +677,12 @@ struct GalaxyView: View {
             if let i = catalog.order(of: r.id), i < sky.count { pull[sky.hoodOf[i], default: 0] += 1 / (1 + Double(rank) / 40) }
         }
         let scored = sky.hoods.filter { $0.id != lastHood }
-            .map { h in (h, (store.ratings.isEmpty ? sqrt(Double(h.n)) : pull[h.id] ?? 0.05) / (1 + (ratedIn[h.id] ?? 0) * 1.5)) }
+            .map { h -> (SkyData.Hood, Double) in
+                // Split up so the Release compiler can type-check it in time.
+                let appeal: Double = store.ratings.isEmpty ? sqrt(Double(h.n)) : (pull[h.id] ?? 0.05)
+                let visited: Double = ratedIn[h.id] ?? 0
+                return (h, appeal / (1 + visited * 1.5))
+            }
             .sorted { $0.1 > $1.1 }
             .prefix(6)
         var r = Double.random(in: 0..<max(1e-9, scored.reduce(0) { $0 + $1.1 }))
