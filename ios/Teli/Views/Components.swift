@@ -21,7 +21,6 @@ enum Theme {
     static let accentText = Color(hex: 0xBDB4FF)
     static let glow = LinearGradient(colors: [Color(hex: 0xA08FFF), accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let onGlow = Color(hex: 0x07091A)
-    static let wip = Color(hex: 0xF8B940)
 
     static func verdict(_ v: Verdict) -> Color {
         switch v {

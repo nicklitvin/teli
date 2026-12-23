@@ -34,16 +34,16 @@ in the target's Copy Bundle Resources.
 | `Models/Recommender.swift` | The same recommender as the web app: feature vectors, inverted index, diminishing returns, a varied shuffle that keeps titles like hidden ones off the next page, and Discover |
 | `Models/SearchIndex.swift` | Name, director, genre, theme, year and acronym search |
 | `Models/SkyData.swift` | The Galaxy map: positions, neighbourhoods and their patches |
+| `Models/FlightPath.swift` | The smooth way to fly between two spots on the map (as in `src/lib/flight.ts`) |
 | `Models/Version.swift` | Version number and patch notes (keep in step with `src/lib/version.ts`) |
 | `Views/ForYouView.swift` | Full-screen paging feed (without your watchlist) with Discover, which starts from the top, and pull to refresh |
 | `Views/AddTitleView.swift` | Add a title Teli doesn't have |
-| `Views/GalaxyView.swift` | The map in a Canvas, with search built in (results list over the map; tap one to fly to it): pan, pinch, and a one-icon zoom control to tap or drag, seen / not seen / both, names on or off (held still while moving), posters, highlights across sections (on the map only), a full-height filter sheet with folding sections and a count of titles shown, taps on names only, Uncharted (flies to a neighbourhood, no card) |
+| `Views/GalaxyView.swift` | The map in a Canvas, with search at the bottom (swipe the row of results and the map flies from one to the next): pan, pinch, and a one-icon zoom control to tap or drag, seen / not seen / both, names on or off (held still while moving), posters, highlights across sections (on the map only), a full-height filter sheet with folding sections and a count of titles shown, taps on names only, Uncharted (flies to a neighbourhood, no card) |
 | `Views/ProfileView.swift` | Logbook, filters, watchlist, stats (Swift Charts), hidden titles |
 | `Views/SettingsView.swift` | Name, export / import / reset (each confirmed), version and notes |
-| `Views/RateView.swift`, `DetailView.swift`, `CrewView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, crew (under construction), shared pieces |
+| `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |
 
-## Not in the app yet
+## Library updates
 
-- Crews: syncing through Supabase is web-only for now, so the Crew tab says it's under construction.
 - When the library changes, rebuild the web data first (`npm run catalog`, `npm run images`,
   `npm run map`); the app picks up the new files on its next build.

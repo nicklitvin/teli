@@ -8,11 +8,9 @@ import { ChartIcon, FilterIcon, SearchIcon, XIcon } from './Icons';
 import { Poster, VerdictBadge } from './Poster';
 
 /**
- * A tab's scroll container. There's no top bar: content starts under the status bar. `dock` is
- * pinned above the tab bar, outside the scrolling area: iOS draws an input's caret in the wrong
- * place when the input sits in a pinned element inside a scrolling one.
+ * A tab's scroll container. There's no top bar: content starts under the status bar.
  */
-export function Screen({ title, active, children, className = '', scrollRef, onScroll, dock }: {
+export function Screen({ title, active, children, className = '', scrollRef, onScroll }: {
   /** Read out by screen readers only. */
   title: string;
   active: boolean;
@@ -20,16 +18,12 @@ export function Screen({ title, active, children, className = '', scrollRef, onS
   className?: string;
   scrollRef?: Ref<HTMLDivElement>;
   onScroll?: (el: HTMLDivElement) => void;
-  dock?: ReactNode;
 }) {
   return (
-    <>
-      <div className={`screen ${className}`} hidden={!active} ref={scrollRef} onScroll={(e) => onScroll?.(e.currentTarget)}>
-        <h1 className="visually-hidden">{title}</h1>
-        {children}
-      </div>
-      {dock && <div hidden={!active}>{dock}</div>}
-    </>
+    <div className={`screen ${className}`} hidden={!active} ref={scrollRef} onScroll={(e) => onScroll?.(e.currentTarget)}>
+      <h1 className="visually-hidden">{title}</h1>
+      {children}
+    </div>
   );
 }
 

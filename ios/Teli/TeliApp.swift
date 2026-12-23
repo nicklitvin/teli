@@ -20,7 +20,7 @@ struct TeliApp: App {
 /// App-wide navigation: which tab is showing, and the title being rated or looked at.
 @Observable
 final class Router {
-    enum Tab: Hashable { case forYou, galaxy, crew, profile }
+    enum Tab: Hashable { case forYou, galaxy, profile }
 
     struct Item: Identifiable, Hashable { let id: String }
 
@@ -59,9 +59,6 @@ struct RootView: View {
             GalaxyView()
                 .tabItem { Label("Galaxy", systemImage: "globe.americas") }
                 .tag(Router.Tab.galaxy)
-            CrewView()
-                .tabItem { Label("Crew", systemImage: "person.2") }
-                .tag(Router.Tab.crew)
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
                 .tag(Router.Tab.profile)

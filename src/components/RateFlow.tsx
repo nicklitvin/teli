@@ -128,7 +128,7 @@ function RatePage({ id, progress, onDone, onSkip, onClose }: {
         <label className={`again-row ${again ? 'on' : ''}`}>
           <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
           <span className="again-box" aria-hidden="true"><CheckIcon size={16} strokeWidth={3} /></span>
-          <span className="again-text"><strong>Would watch again</strong><small>Rewatches show up as picks in your crew</small></span>
+          <span className="again-text"><strong>Would watch again</strong><small>Counts for more in your recommendations</small></span>
         </label>
       </div>
 

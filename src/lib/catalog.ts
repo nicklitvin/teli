@@ -66,7 +66,7 @@ export const STARTERS: Title[] = STARTER_NAMES
 
 // ---- Titles added by hand ----
 // Something missing from the catalog can be added from search. It's saved with your data (so
-// backups and crewmates carry it) under a "u-" id, and joins the catalog for the session. When a
+// backups carry it) under a "u-" id, and joins the catalog for the session. When a
 // catalog update ships the same title (same type and name, year within a year or two), the
 // hand-added one merges into it and everything saved under its id moves across.
 
@@ -95,7 +95,7 @@ export const customId = (type: Title['type'], title: string, year: number) =>
   `u-${type === 'movie' ? 'm' : 't'}-${plain(title).replace(/ /g, '-').slice(0, 100).replace(/-$/, '') || 'untitled'}-${year}`;
 export const MAX_YEAR = new Date().getFullYear() + 1;
 
-/** A hand-added title from storage, a backup or a crewmate, checked field by field; null if it isn't one. */
+/** A hand-added title from storage or a backup, checked field by field; null if it isn't one. */
 export function cleanCustom(x: unknown): Title | null {
   const t = (x ?? {}) as Partial<Title>;
   if (typeof t.id !== 'string' || !/^u-[mt]-[a-z0-9-]{1,140}$/.test(t.id)) return null;

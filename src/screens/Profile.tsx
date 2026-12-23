@@ -403,7 +403,7 @@ function Settings({ onHidden }: { onHidden: () => void }) {
       <div className="list settings">
         <label className="setting">
           <UserIcon size={18} />
-          <span><strong>Your name</strong><small>Shown to your crew</small></span>
+          <span><strong>Your name</strong><small>Titles your logbook</small></span>
           <input className="setting-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a name"
             maxLength={40} autoComplete="nickname" enterKeyHint="done" />
         </label>
@@ -413,7 +413,7 @@ function Settings({ onHidden }: { onHidden: () => void }) {
       <div className="list settings">
         <button className="setting" onClick={exportData}>
           <DownloadIcon size={18} />
-          <span><strong>Export backup</strong><small>Download your ratings and watchlist, or send it to your crew</small></span>
+          <span><strong>Export backup</strong><small>Download your ratings and watchlist</small></span>
         </button>
         <label className="setting">
           <UploadIcon size={18} />

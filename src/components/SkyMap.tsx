@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { Rating } from '../types';
 import { CATALOG, ORDER, imageSrc } from '../lib/catalog';
+import { flight, type Path, type View } from '../lib/flight';
 import { EXTENT, HOODS, sky, type Hood } from '../lib/skymap';
 import { MinusIcon, PlusIcon } from './Icons';
 
 /** Where to point the view: a spot and how much of the map around it to show. `key` makes a repeat request fly again. */
 export interface FlyTo { x: number; y: number; w: number; h: number; key: number }
-/** Zooms the map about the middle of what you can see: `drag` by a factor right away, `step` gliding there. */
-export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void }
+/**
+ * Moves the map. `drag` zooms by a factor right away about the middle of what you can see, `step`
+ * glides there; `scrub` puts the view `k` of the way along the flight from one title to another.
+ */
+export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void; scrub(a: number, b: number, k: number): void }
 
 const VERDICT_COLOR = { good: '#2fd393', ok: '#f8b940', bad: '#fb6b8a', dnf: '#9aa0c8' };
 const LINK = 0.045; // constellation lines longer than this (in map units) aren't drawn
@@ -32,6 +36,8 @@ function thumb(i: number, onLoad: () => void): HTMLImageElement | null {
   thumbs.set(t.id, img);
   return null;
 }
+const CHASE_MS = 60; // how closely the view trails a swipe through search results; hides uneven scroll steps
+const TITLE_SPAN = 0.03; // how much of the map to show around a title flown to
 const FADE_MS = 260; // how long a new name takes to fade in
 
 /** Which titles the map shows: everything, only what you've rated, or only what you haven't. */
@@ -89,7 +95,7 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * off, your own stars and watchlist rings are what you can tap. `show` narrows the dots to the
  * titles you've rated (`seen`, the indices of all of them) or the ones you haven't.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, show = 'all', names = true, posters = false, focusHood = null, zoom }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, show = 'all', names = true, posters = false, focusHood = null, pins = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
   /** Every title you've rated, by map index, so `show: 'unseen'` can leave them out. */
@@ -112,7 +118,9 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   onHood?: (h: Hood) => void;
   /** The neighbourhood whose card is open, drawn brighter. */
   focusHood?: number | null;
-  /** Filled in with a way to zoom, for the zoom control. */
+  /** Search results, marked on the map. */
+  pins?: number[] | null;
+  /** Filled in with ways to move the map, for the zoom control and search. */
   zoom?: RefObject<Zoomer | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -120,6 +128,11 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   const cam = useRef({ x: 0.5, y: 0.5, s: 0, fit: 0, w: 0, h: 0, dpr: 1, under: 0 });
   const frame = useRef(0);
   const anim = useRef(0);
+  /** Where a swipe through search results wants the view; it trails just behind. */
+  const goal = useRef<View | null>(null);
+  /** The hop being swiped through, drawn as a trail between the two titles. */
+  const hop = useRef<{ a: number; b: number; k: number } | null>(null);
+  const route = useRef<{ key: string; path: Path } | null>(null);
 
   // Dots grouped by neighbourhood, so each colour is set once per frame.
   const byHood = useMemo(() => {
@@ -143,8 +156,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   );
 
   // Everything the draw call reads, kept in a ref so pointer handlers and animation see the latest.
-  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood });
-  state.current = { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood };
+  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins });
+  state.current = { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins };
   // What the last frame drew a name for, in screen pixels: these are all a tap can land on.
   // Names on screen and when each appeared, so they keep their place as you move (instead of
   // reshuffling every frame) and new ones fade in. While you're dragging, pinching, scrolling or
@@ -159,7 +172,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const c = cam.current;
     if (!el || !c.w || !c.s) return;
     const ctx = el.getContext('2d')!;
-    const { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood } = state.current;
+    const { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins } = state.current;
     const hit: typeof targets.current = { titles: [], hoods: [] };
     targets.current = hit;
     const now = performance.now();
@@ -273,6 +286,38 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     }
     ctx.globalAlpha = 1;
 
+    // Search results, and the trail of the hop between two of them.
+    if (pins) {
+      for (const i of pins) {
+        const x = sx(sky.x[i]);
+        const y = sy(sky.y[i]);
+        if (x < -12 || y < -12 || x > c.w + 12 || y > c.h + 12) continue;
+        ctx.fillStyle = 'rgba(62, 230, 212, 0.22)';
+        ctx.beginPath();
+        ctx.arc(x, y, 6 + grow, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d9fffa';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.8 + grow * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const h = hop.current;
+      if (h && h.a !== h.b && h.a < sky.n && h.b < sky.n) {
+        const [ax, ay, bx, by] = [sx(sky.x[h.a]), sy(sky.y[h.a]), sx(sky.x[h.b]), sy(sky.y[h.b])];
+        const g = ctx.createLinearGradient(ax, ay, bx, by);
+        g.addColorStop(0, '#8b7bff');
+        g.addColorStop(1, '#3ee6d4');
+        ctx.globalAlpha = Math.sin(Math.PI * h.k) * 0.9;
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo((ax + bx) / 2 + (by - ay) * 0.14, (ay + by) / 2 - (bx - ax) * 0.14, bx, by);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // The tapped title: a ring, whatever else is showing.
     if (selected !== null && selected < sky.n) {
       ctx.strokeStyle = '#fff';
@@ -360,6 +405,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       const queue = (i: number, rank: number) => {
         if (!queued.has(i)) { queued.add(i); picks.push([i, rank]); }
       };
+      for (const i of pins ?? []) queue(i, -4e9);
       for (const { i } of rated) queue(i, highlight && !highlight.has(i) ? -2e9 : -3e9);
       for (const i of was.titles.keys()) {
         if (i >= sky.n || (highlight && !highlight.has(i)) || (show === 'unseen' && seen.has(i))) continue;
@@ -487,20 +533,24 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
   useEffect(redraw);
 
-  /** Eases the view to a spot and zoom. */
-  const glide = (to: { x: number; y: number; s: number }, ms = reduceMotion() ? 0 : 700) => {
-    const c = cam.current;
-    const from = { x: c.x, y: c.y, s: c.s };
-    const t0 = performance.now();
+  /** Stops the view wherever it is. */
+  const halt = () => {
     cancelAnimationFrame(anim.current);
+    goal.current = null;
+    hop.current = null;
+  };
+
+  /** Flies the view to a spot and zoom, taking longer the farther it is. */
+  const glide = (to: View, time?: number) => {
+    const c = cam.current;
+    const path = flight({ x: c.x, y: c.y, s: c.s }, to, c.w);
+    const ms = reduceMotion() ? 0 : time ?? Math.max(420, Math.min(1300, path.length * 260));
+    const t0 = performance.now();
+    halt();
     if (ms) stir();
     const step = (now: number) => {
       const k = ms ? Math.min(1, (now - t0) / ms) : 1;
-      const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
-      c.x = from.x + (to.x - from.x) * e;
-      c.y = from.y + (to.y - from.y) * e;
-      // Zoom in log space, so it doesn't rush the last bit.
-      c.s = Math.exp(Math.log(from.s) + (Math.log(to.s) - Math.log(from.s)) * e);
+      Object.assign(c, path.at(k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2));
       draw();
       if (k < 1) anim.current = requestAnimationFrame(step);
       else if (ms) still(0);
@@ -508,16 +558,43 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     anim.current = requestAnimationFrame(step);
   };
 
-  // Fly to a requested spot, zoomed so its area fills most of the view.
+  /** The view of a spot, zoomed so its area fills most of the part of the screen no card covers. */
+  const viewOf = (f: Omit<FlyTo, 'key'>): View => {
+    const c = cam.current;
+    if (f.w >= 1) return { x: EXTENT.x, y: EXTENT.y, s: c.fit };
+    const { bottom } = state.current;
+    const fill = Math.min(c.w / Math.max(f.w, 0.004), (c.h - bottom) / Math.max(f.h, 0.004)) * 0.7;
+    const s = Math.max(c.fit * 1.5, Math.min(c.fit * 40, fill));
+    return { x: f.x, y: f.y + bottom / 2 / s, s };
+  };
+  const viewOfTitle = (i: number) => viewOf({ x: sky.x[i], y: sky.y[i], w: TITLE_SPAN, h: TITLE_SPAN });
+
+  /** Moves the view a little closer to where the swipe has got to, until it's there. */
+  const chase = (last: number) => (now: number) => {
+    const c = cam.current;
+    const g = goal.current;
+    if (!g) return;
+    const e = 1 - Math.exp(-Math.max(1, now - last) / CHASE_MS);
+    c.x += (g.x - c.x) * e;
+    c.y += (g.y - c.y) * e;
+    c.s *= (g.s / c.s) ** e;
+    if (Math.hypot(g.x - c.x, g.y - c.y) * c.s < 0.4 && Math.abs(Math.log(g.s / c.s)) < 0.002) {
+      Object.assign(c, g);
+      goal.current = null;
+      still(90);
+      draw();
+      return;
+    }
+    draw();
+    anim.current = requestAnimationFrame(chase(now));
+  };
+
+  // Fly to a requested spot.
   useEffect(() => {
     if (!fly) return;
-    const c = cam.current;
-    if (!c.fit) return;
-    const room = c.h - state.current.bottom;
-    const s = fly.w >= 1 ? c.fit : Math.max(c.fit * 1.5, Math.min(c.fit * 40, Math.min(c.w / Math.max(fly.w, 0.004), room / Math.max(fly.h, 0.004)) * 0.7));
-    // Centre the spot in the part of the screen the card doesn't cover.
-    glide(fly.w >= 1 ? { x: EXTENT.x, y: EXTENT.y, s } : { x: fly.x, y: fly.y + state.current.bottom / 2 / s, s });
-    return () => cancelAnimationFrame(anim.current);
+    if (!cam.current.fit) return;
+    glide(viewOf(fly));
+    return halt;
   }, [fly?.key]);
 
   // ---- Gestures: one finger pans, two pinch, wheel zooms, a tap picks ----
@@ -542,7 +619,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   };
 
   const down = (e: ReactPointerEvent) => {
-    cancelAnimationFrame(anim.current);
+    halt();
     canvas.current!.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, local(e));
     if (pointers.current.size === 1) gesture.current = { moved: 0, t: performance.now(), dist: 0 };
@@ -606,7 +683,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   if (zoom) {
     zoom.current = {
       drag(f) {
-        cancelAnimationFrame(anim.current);
+        halt();
         stir();
         const m = middle();
         zoomAt(m.x, m.y, f);
@@ -620,7 +697,25 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         const wy = c.y + (m.y - c.h / 2) / c.s;
         const s = Math.max(c.fit * 0.8, Math.min(c.fit * MAX_ZOOM, c.s * f));
         const in01 = (v: number) => Math.max(0, Math.min(1, v));
-        glide({ x: in01(wx - (m.x - c.w / 2) / s), y: in01(wy - (m.y - c.h / 2) / s), s }, reduceMotion() ? 0 : 320);
+        glide({ x: in01(wx - (m.x - c.w / 2) / s), y: in01(wy - (m.y - c.h / 2) / s), s }, 320);
+      },
+      scrub(a, b, k) {
+        const c = cam.current;
+        if (!c.fit) return;
+        if (reduceMotion()) {
+          halt();
+          Object.assign(c, viewOfTitle(k < 0.5 ? a : b));
+          still();
+          return redraw();
+        }
+        const key = [a, b, c.w, c.h, c.fit, state.current.bottom].join();
+        if (route.current?.key !== key) route.current = { key, path: flight(viewOfTitle(a), viewOfTitle(b), c.w) };
+        const chasing = goal.current !== null;
+        if (!chasing) cancelAnimationFrame(anim.current);
+        goal.current = route.current.path.at(k);
+        hop.current = { a, b, k };
+        stir();
+        if (!chasing) anim.current = requestAnimationFrame(chase(performance.now()));
       },
     };
   }
@@ -629,6 +724,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const el = canvas.current!;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      halt();
       stir();
       still(220);
       const p = local(e);

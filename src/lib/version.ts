@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.11.0',
+    date: '2026-12-23',
+    items: [
+      'Search moved into the Galaxy, at the bottom in thumb\'s reach; the Search tab is gone',
+      'Swipe through search results and the map flies from one title to the next, or tap the arrows',
+      'The Crew tab is gone',
+    ],
+  },
+  {
     version: '1.10.0',
     date: '2026-11-30',
     items: [

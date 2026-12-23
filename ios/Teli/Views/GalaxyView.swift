@@ -32,7 +32,8 @@ final class Thumbs {
 /// haven't, or both, turn names off or put posters beside them, and highlight any mix of genres,
 /// decades, themes and creators on the map itself; the filter sheet says how many titles that
 /// leaves. Uncharted flies you to a neighbourhood you've barely rated that holds a lot of your picks.
-/// Search lives here too: typing lists matches over the map, and tapping one flies to it.
+/// Search sits at the bottom, in thumb's reach: results are a row of cards, and swiping them flies
+/// the map from one title to the next.
 struct GalaxyView: View {
     enum Show: String, CaseIterable, Identifiable {
         case all = "Both", seen = "Seen", unseen = "Not seen"
@@ -81,17 +82,55 @@ struct GalaxyView: View {
     @State private var targets = Targets()
     /// The neighbourhood Uncharted just flew to: its name is outlined until you move on.
     @State private var spotHood: Int?
+    /// How much of the bottom of the map the search bar and cards cover.
+    @State private var cover: CGFloat = 68
     @State private var query = ""
-    /// The search results list is up (typing, or the field tapped again with a query in it).
-    @State private var listing = false
+    @State private var type: MediaType?
+    @State private var genres: Set<String> = []
+    /// Search is in use: its chips are up, and its results once there's something to look for.
+    @State private var searching = false
+    @State private var found: [Title] = []
+    /// Where each result sits on the map.
+    @State private var places: [Int?] = []
+    /// The result whose card is in the middle.
+    @State private var at = 0
+    /// How far the row of cards is scrolled, in cards.
+    @State private var deckAt = 0.0
+    @State private var deckID: Int?
+    /// Changes with each search, so the row starts over from its first card.
+    @State private var deckKey = 0
+    /// The first flight of a search, waiting for a pause in typing.
+    @State private var takeoff: Task<Void, Never>?
+    /// The hop being swiped through.
+    @State private var hop: Hop?
+    /// How far the view is off the hop's path, easing to nothing (`s` is in log scale).
+    @State private var drift = FlightPath.Stop(x: 0, y: 0, s: 0)
+    @State private var swipedAt = Date.distantPast
+    /// Until then the row is scrolling by itself, so its movement isn't a swipe.
+    @State private var steppingUntil = Date.distantPast
     @State private var adding = false
     @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let sky = SkyData.shared
     private let catalog = Catalog.shared
 
     struct Camera: Equatable { var x = 0.5, y = 0.5, s = 0.0, fit = 0.0 }
-    struct Flight: Equatable { var from: Camera; var to: Camera; var start: Date }
+    /// Travelling between two titles, `k` of the way: drawn as a trail.
+    struct Hop: Equatable { var a: Int; var b: Int; var k: Double }
+    struct Flight: Equatable {
+        var path: FlightPath
+        var fit: Double
+        var start: Date
+        var duration: Double
+        var hop: Hop?
+
+        /// How far along it is, easing off at both ends.
+        func progress(_ now: Date) -> Double {
+            let k = min(1, max(0, now.timeIntervalSince(start) / duration))
+            return k < 0.5 ? 2 * k * k : 1 - pow(-2 * k + 2, 2) / 2
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -108,14 +147,21 @@ struct GalaxyView: View {
                         if sky.isReady {
                             HStack { Spacer(); zoomControl(size: geo.size) }
                                 .padding(.horizontal, 16)
-                                .padding(.bottom, focus == nil ? 14 : 0)
                         }
-                        card
+                        VStack(spacing: 10) {
+                            card
+                            if sky.isReady { searchDock(size: geo.size) }
+                        }
+                        .padding(.bottom, 10)
+                        .background(
+                            GeometryReader { g in
+                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in cover = h }
+                            }
+                        )
                     }
-                    if showingResults { results(size: geo.size) }
                     VStack(alignment: .leading, spacing: 10) {
                         topBar(size: geo.size)
-                        if anyFilter && !showingResults { activeChips }
+                        if anyFilter { activeChips }
                     }
                 }
                 .onAppear {
@@ -134,16 +180,19 @@ struct GalaxyView: View {
                 filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
             }
             .sheet(isPresented: $adding) {
-                AddTitleView(initial: query, type: nil) { id, added in
+                AddTitleView(initial: query, type: type) { id, added in
                     adding = false
-                    if added { router.notify("Added to Teli") }
+                    if added {
+                        router.notify("Added to Teli")
+                        runSearch()
+                    }
                     router.open(id)
                 }
                 .presentationBackground(Theme.bg)
             }
             .onChange(of: picks) { lit = Self.highlight(picks, sky: sky, catalog: catalog) }
-            .onChange(of: query) { if !query.isEmpty { listing = true } }
-            .onChange(of: searchFocused) { if searchFocused && !query.isEmpty { listing = true } }
+            .onChange(of: searchKey) { runSearch() }
+            .onChange(of: searchFocused) { if searchFocused { searching = true } }
             .onChange(of: router.focusSearch, initial: true) {
                 guard router.focusSearch else { return }
                 router.focusSearch = false
@@ -207,13 +256,8 @@ struct GalaxyView: View {
 
     private func currentCam(_ now: Date) -> Camera {
         guard let f = flight else { return cam }
-        let k = min(1, now.timeIntervalSince(f.start) / 0.7)
-        let e = k < 0.5 ? 4 * k * k * k : 1 - pow(-2 * k + 2, 3) / 2
-        var c = f.to
-        c.x = f.from.x + (f.to.x - f.from.x) * e
-        c.y = f.from.y + (f.to.y - f.from.y) * e
-        c.s = exp(log(f.from.s) + (log(f.to.s) - log(f.from.s)) * e)
-        return c
+        let v = f.path.at(f.progress(now))
+        return Camera(x: v.x, y: v.y, s: v.s, fit: f.fit)
     }
 
     private func map(size: CGSize) -> some View {
@@ -227,7 +271,9 @@ struct GalaxyView: View {
         let show = self.show
         let focusHood = focusedHood ?? spotHood
         let selected = selectedTitle
-        let bottom: CGFloat = focus == nil ? 0 : 230
+        let bottom = cover
+        let pins = places.compactMap { $0 }
+        let swiping = hop
         let targets = self.targets
         let still = !moving && flight == nil
         let posters = names && self.posters
@@ -235,22 +281,26 @@ struct GalaxyView: View {
 
         return TimelineView(.animation(paused: flight == nil && settledAt == nil)) { tl in
             let c = currentCam(tl.date)
+            // A flight between two results trails like a swipe does.
+            let hop: Hop? = flight.map { f in f.hop.map { Hop(a: $0.a, b: $0.b, k: f.progress(tl.date)) } } ?? swiping
             Canvas { ctx, sz in
                 Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, seen: seen,
                           highlight: lit, show: show, names: names, posters: posters, focusHood: focusHood, selected: selected,
-                          bottom: bottom, targets: targets, now: tl.date, still: still)
+                          bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 4)
                 .onChanged { v in
-                    flight = nil
+                    takeoff?.cancel()
+                    grab()
+                    hop = nil
                     if !moving {
                         moving = true
                         searchFocused = false
                     }
-                    let d =CGSize(width: v.translation.width - dragLast.width, height: v.translation.height - dragLast.height)
+                    let d = CGSize(width: v.translation.width - dragLast.width, height: v.translation.height - dragLast.height)
                     dragLast = v.translation
                     cam.x = clamp01(cam.x - d.width / cam.s)
                     cam.y = clamp01(cam.y - d.height / cam.s)
@@ -258,7 +308,9 @@ struct GalaxyView: View {
                 .onEnded { _ in dragLast = .zero; settle() }
                 .simultaneously(with: MagnifyGesture()
                     .onChanged { v in
-                        flight = nil
+                        takeoff?.cancel()
+                        grab()
+                        hop = nil
                         if !moving { moving = true }
                         let f = v.magnification / pinchLast
                         pinchLast = v.magnification
@@ -290,7 +342,7 @@ struct GalaxyView: View {
     }
     private var selectedTitle: Int? {
         if case .title(let i) = focus { return i }
-        return nil
+        return focus == nil ? place(at) : nil
     }
 
     private func zoom(at p: CGPoint, by f: Double, size: CGSize) {
@@ -303,7 +355,7 @@ struct GalaxyView: View {
 
     /// The middle of the part of the map you can see, above any card.
     private func middle(_ size: CGSize) -> CGPoint {
-        CGPoint(x: size.width / 2, y: (size.height - (focus == nil ? 0 : 230)) / 2)
+        CGPoint(x: size.width / 2, y: (size.height - cover) / 2)
     }
 
     /// Zooms by `f` about the middle, gliding there.
@@ -313,14 +365,7 @@ struct GalaxyView: View {
         cam = from
         zoom(at: middle(size), by: f, size: size)
         let to = cam
-        flight = Flight(from: from, to: to, start: Date())
-        Task {
-            try? await Task.sleep(for: .milliseconds(720))
-            if flight?.to == to {
-                flight = nil
-                settle()
-            }
-        }
+        launch(from: from, to: to, time: 0.32)
     }
 
     /// Glides back out to the whole map.
@@ -329,14 +374,7 @@ struct GalaxyView: View {
         let from = currentCam(Date())
         fitAll(size)
         let to = cam
-        flight = Flight(from: from, to: to, start: Date())
-        Task {
-            try? await Task.sleep(for: .milliseconds(720))
-            if flight?.to == to {
-                flight = nil
-                settle()
-            }
-        }
+        launch(from: from, to: to)
     }
 
     /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
@@ -353,7 +391,8 @@ struct GalaxyView: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
                     if zoomDrag == nil && abs(v.translation.height) < 5 { return }
-                    flight = nil
+                    grab()
+                    hop = nil
                     if !moving { moving = true }
                     let dy = v.translation.height - (zoomDrag ?? 0)
                     zoomDrag = v.translation.height
@@ -393,22 +432,50 @@ struct GalaxyView: View {
         cam = Camera(x: e.midX, y: e.midY, s: fit, fit: fit)
     }
 
-    /// Flies the view to a spot, zoomed so `span` of the map fills most of it.
-    private func fly(to p: CGPoint, span: Double, size: CGSize, bottom: CGFloat) {
-        fitIfNeeded(size)
-        guard cam.s > 0 else { return }
+    /// Starts a flight, taking longer the farther it is.
+    private func launch(from: Camera, to: Camera, time: Double? = nil, hop: Hop? = nil) {
+        self.hop = nil
+        cam = to
+        guard !reduceMotion, mapSize.width > 0 else {
+            flight = nil
+            return settle()
+        }
+        let path = FlightPath(from: FlightPath.Stop(x: from.x, y: from.y, s: from.s), to: FlightPath.Stop(x: to.x, y: to.y, s: to.s), width: mapSize.width)
+        let duration = time ?? min(1.3, max(0.42, path.length * 0.26))
+        let f = Flight(path: path, fit: to.fit, start: Date(), duration: duration, hop: hop)
+        flight = f
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(duration + 0.02))
+            if flight == f {
+                flight = nil
+                settle()
+            }
+        }
+    }
+
+    /// Takes hold of the view where it is right now, even mid-flight.
+    private func grab() {
+        guard flight != nil else { return }
+        cam = currentCam(Date())
+        flight = nil
+    }
+
+    /// The view of a spot, zoomed so `span` of the map fills most of the part above `bottom`.
+    private func view(of p: CGPoint, span: Double, size: CGSize, bottom: CGFloat) -> Camera {
         var to = cam
-        let room = size.height - bottom
-        to.s = min(cam.fit * 40, max(cam.fit * 1.5, min(size.width / span, room / span) * 0.7))
+        let room: CGFloat = max(80, size.height - bottom)
+        let fill: Double = Double(min(size.width, room)) / span * 0.7
+        to.s = min(cam.fit * 40, max(cam.fit * 1.5, fill))
         to.x = p.x
         to.y = p.y + bottom / 2 / to.s
-        flight = Flight(from: cam, to: to, start: Date())
-        cam = to
-        Task {
-            try? await Task.sleep(for: .milliseconds(720))
-            flight = nil
-            settle()
-        }
+        return to
+    }
+
+    /// Flies the view to a spot.
+    private func fly(to p: CGPoint, span: Double, size: CGSize, bottom: CGFloat, hop: Hop? = nil) {
+        fitIfNeeded(size)
+        guard cam.s > 0 else { return }
+        launch(from: currentCam(Date()), to: view(of: p, span: span, size: size, bottom: bottom), hop: hop)
     }
 
     /// The middle and size of a set of titles (ignoring the farthest tenth), for flying to them.
@@ -434,7 +501,12 @@ struct GalaxyView: View {
             let score = d <= 18 ? d : on(t.box) ? 19 : .infinity
             if score < best { best = score; pick = t.i }
         }
-        if let pick { return focus = .title(pick) }
+        if let pick {
+            // A search result comes up in the row of results; anything else gets its own card.
+            if let k = places.firstIndex(of: pick) { return go(to: k) }
+            return focus = .title(pick)
+        }
+        if !asking { searching = false }
         if let h = targets.hoods.first(where: { on($0.box) }) { return focus = .hood(h.id) }
         if case .hood = focus { return }
         focus = nil
@@ -451,7 +523,7 @@ struct GalaxyView: View {
         guard mapSize != .zero, let ids = Self.highlight(next, sky: sky, catalog: catalog) else { return }
         let seen = seenSet
         let shown = ids.filter { show == .all || seen.contains($0) == (show == .seen) }
-        if let f = frameOf(Array(shown)) { fly(to: f.center, span: f.span, size: mapSize, bottom: 0) }
+        if let f = frameOf(Array(shown)) { fly(to: f.center, span: f.span, size: mapSize, bottom: cover) }
     }
 
     private func clearFilters() {
@@ -494,7 +566,7 @@ struct GalaxyView: View {
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], seen: Set<Int>, highlight: Set<Int>?, show: Show, names: Bool, posters: Bool,
-                     focusHood: Int?, selected: Int?, bottom: CGFloat, targets: Targets, now: Date, still: Bool) {
+                     focusHood: Int?, selected: Int?, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -584,6 +656,28 @@ struct GalaxyView: View {
             }
         }
         ctx.opacity = 1
+        // Search results, and the trail of the hop between two of them.
+        for i in pins {
+            let x = sx(sky.xs[i]), y = sy(sky.ys[i])
+            guard onScreen(x, y, 12) else { continue }
+            let halo = 6 + grow, core = 1.8 + grow * 0.4
+            ctx.fill(Path(ellipseIn: CGRect(x: x - halo, y: y - halo, width: halo * 2, height: halo * 2)), with: .color(Theme.accent2.opacity(0.22)))
+            ctx.fill(Path(ellipseIn: CGRect(x: x - core, y: y - core, width: core * 2, height: core * 2)), with: .color(Color(hex: 0xD9FFFA)))
+        }
+        if let hop, hop.a != hop.b {
+            let a = CGPoint(x: sx(sky.xs[hop.a]), y: sy(sky.ys[hop.a]))
+            let b = CGPoint(x: sx(sky.xs[hop.b]), y: sy(sky.ys[hop.b]))
+            // Split up so the Release compiler can type-check it in time.
+            let across: CGFloat = b.x - a.x
+            let down: CGFloat = b.y - a.y
+            let bend = CGPoint(x: a.x + across / 2 + down * 0.14, y: a.y + down / 2 - across * 0.14)
+            var trail = Path()
+            trail.move(to: a)
+            trail.addQuadCurve(to: b, control: bend)
+            ctx.opacity = sin(Double.pi * hop.k) * 0.9
+            ctx.stroke(trail, with: .linearGradient(Gradient(colors: [Theme.accent, Theme.accent2]), startPoint: a, endPoint: b), lineWidth: 2)
+            ctx.opacity = 1
+        }
         if let s = selected, s < sky.count {
             let x = sx(sky.xs[s]), y = sy(sky.ys[s]), r = 9 + grow
             ctx.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white), lineWidth: 2)
@@ -645,7 +739,11 @@ struct GalaxyView: View {
             let titleAlpha = onlyMine ? 1 : min(1, (zoom - 3) / 2)
             let mine = Set(rated.map(\.i))
             // Your highlighted stars, your other stars, names already showing, then the best known.
-            var picks = rated.map(\.i).filter { !faded($0) } + rated.map(\.i).filter(faded)
+            // Search results come before all of them.
+            let results = Set(pins)
+            var picks = pins
+            picks += rated.map(\.i).filter { !faded($0) && !results.contains($0) }
+            picks += rated.map(\.i).filter { faded($0) && !results.contains($0) }
             var queued = Set(picks)
             for i in was.titles.keys.sorted() where i < sky.count && !queued.contains(i) && !faded(i)
                 && !(show == .unseen && seen.contains(i)) && !(show == .seen && !seen.contains(i)) {
@@ -737,104 +835,296 @@ struct GalaxyView: View {
         lastHood = hood.id
         // Just fly there, no card: its biggest patch, close enough in to read titles, its name outlined.
         focus = nil
-        searchFocused = false
+        closeSearch()
         spotHood = hood.id
         let p = hood.parts[0]
-        fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: 0)
+        fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: cover)
     }
 
     // MARK: Chrome
 
-    /// Search, Uncharted and the filters. While you type, Uncharted steps aside to give the field room.
+    /// Uncharted and the filters.
     private func topBar(size: CGSize) -> some View {
         HStack(spacing: 10) {
-            if !searchFocused {
-                Button { uncharted(size: size) } label: {
-                    Label("Uncharted", systemImage: "globe.europe.africa.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .padding(.horizontal, 14).frame(height: 42)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
-                }
-                .transition(.move(edge: .leading).combined(with: .opacity))
+            Button { uncharted(size: size) } label: {
+                Label("Uncharted", systemImage: "globe.europe.africa.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .padding(.horizontal, 14).frame(height: 42)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
             }
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
-                TextField("Search", text: $query)
-                    .focused($searchFocused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                if !query.isEmpty {
-                    Button { query = ""; listing = false } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text3) }
-                        .accessibilityLabel("Clear search")
-                }
+            Spacer()
+            Button {
+                closeSearch()
+                showFilters = true
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease").frame(width: 42, height: 42)
+                    .background(Circle().fill(anyFilter ? AnyShapeStyle(Theme.accent.opacity(0.4)) : AnyShapeStyle(.ultraThinMaterial)))
             }
-            .padding(.horizontal, 14)
-            .frame(height: 42)
-            .background(Capsule().fill(.ultraThinMaterial))
-            .overlay(Capsule().strokeBorder(searchFocused ? Theme.accent.opacity(0.6) : Theme.border))
-            if searchFocused || showingResults {
-                Button("Cancel") { searchFocused = false; listing = false }
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.accentText)
-            } else {
-                Button { showFilters = true } label: {
-                    Image(systemName: "line.3.horizontal.decrease").frame(width: 42, height: 42)
-                        .background(Circle().fill(anyFilter ? AnyShapeStyle(Theme.accent.opacity(0.4)) : AnyShapeStyle(.ultraThinMaterial)))
-                }
-                .accessibilityLabel("Filters")
-            }
+            .accessibilityLabel("Filters")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 6)
-        .animation(.snappy(duration: 0.25), value: searchFocused)
     }
 
     // MARK: Search
 
-    private var showingResults: Bool { listing && !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private struct SearchKey: Equatable { var query: String; var type: MediaType?; var genres: Set<String> }
+    private var searchKey: SearchKey { SearchKey(query: query, type: type, genres: genres) }
+    private var typed: String { query.trimmingCharacters(in: .whitespaces) }
+    /// Something to look for: words, a type or a genre.
+    private var asking: Bool { searching && (!typed.isEmpty || type != nil || !genres.isEmpty) }
+    /// Where a result sits on the map; nil for titles added by hand, which aren't on it.
+    private func place(_ k: Int) -> Int? { places.indices.contains(k) ? places[k] : nil }
 
-    /// What you searched for, as a list over the map. Tapping one flies to it on the map.
-    private func results(size: CGSize) -> some View {
-        let found = SearchIndex.shared.search(query, type: nil, genres: [])
-        let typed = query.trimmingCharacters(in: .whitespaces)
-        return ScrollView {
-            LazyVStack(spacing: 12) {
-                if found.isEmpty {
-                    EmptyState(icon: "magnifyingglass", title: "No results", message: "Nothing matches “\(typed)”. Try a title, director, or genre.")
+    /// Looks again: back to the first result, and once typing pauses, fly to it.
+    private func runSearch() {
+        let before = place(at)
+        takeoff?.cancel()
+        found = asking ? SearchIndex.shared.search(query, type: type, genres: genres) : []
+        places = found.map { t in catalog.order(of: t.id).flatMap { $0 < sky.count ? $0 : nil } }
+        at = 0
+        deckAt = 0
+        deckID = 0
+        deckKey += 1
+        hop = nil
+        guard !found.isEmpty else { return }
+        focus = nil
+        spotHood = nil
+        guard let first = place(0), first != before else { return }
+        takeoff = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            if !Task.isCancelled { flyToTitle(first) }
+        }
+    }
+
+    private func closeSearch() {
+        searchFocused = false
+        query = ""
+        type = nil
+        genres = []
+        searching = false
+        runSearch()
+    }
+
+    /// The view of a title, in the clear part of the map above the cards.
+    private func stop(at i: Int) -> FlightPath.Stop {
+        let to = view(of: CGPoint(x: sky.xs[i], y: sky.ys[i]), span: 0.03, size: mapSize, bottom: cover)
+        return FlightPath.Stop(x: to.x, y: to.y, s: to.s)
+    }
+
+    private func flyToTitle(_ i: Int, from: Int? = nil) {
+        guard mapSize != .zero else { return }
+        fly(to: CGPoint(x: sky.xs[i], y: sky.ys[i]), span: 0.03, size: mapSize, bottom: cover, hop: from.map { Hop(a: $0, b: i, k: 0) })
+    }
+
+    /// Brings a result's card to the middle and flies to it.
+    private func go(to k: Int) {
+        guard found.indices.contains(k) else { return }
+        takeoff?.cancel()
+        let from = place(at)
+        focus = nil
+        spotHood = nil
+        at = k
+        deckAt = Double(k)
+        // The row scrolls by itself here; the map has its own flight, so it ignores the row.
+        steppingUntil = Date().addingTimeInterval(0.7)
+        withAnimation(.smooth(duration: 0.45)) { deckID = k }
+        if let i = place(k) { flyToTitle(i, from: from) }
+    }
+
+    /// The row was swiped to `p` (in cards): put the map as far along the flight between the two
+    /// titles as the finger is between their cards.
+    private func swiped(to p: Double) {
+        guard !found.isEmpty, focus == nil, Date() > steppingUntil else { return }
+        // The last card (adding a title) isn't on the map: the view waits at the last result.
+        let p = min(Double(found.count - 1), max(0, p))
+        guard abs(p - deckAt) > 0.004 else { return }
+        deckAt = p
+        takeoff?.cancel()
+        let k = Int(p)
+        at = Int(p.rounded())
+        guard cam.s > 0, mapSize != .zero, let a = place(k) ?? place(k + 1) else { return }
+        let b = place(min(k + 1, found.count - 1)) ?? a
+        if reduceMotion {
+            if let i = place(at) {
+                let to = stop(at: i)
+                flight = nil
+                cam = Camera(x: to.x, y: to.y, s: to.s, fit: cam.fit)
+            }
+            return settle()
+        }
+        let path = FlightPath(from: stop(at: a), to: stop(at: b), width: mapSize.width)
+        let to = path.at(p - Double(k))
+        let now = Date()
+        if hop == nil || flight != nil {
+            // Starting from somewhere else (the map was moved, or was mid-flight): ease onto the path.
+            grab()
+            drift = FlightPath.Stop(x: cam.x - to.x, y: cam.y - to.y, s: log(cam.s / to.s))
+        } else {
+            let fade = exp(-now.timeIntervalSince(swipedAt) / 0.07)
+            drift = FlightPath.Stop(x: drift.x * fade, y: drift.y * fade, s: drift.s * fade)
+        }
+        swipedAt = now
+        hop = Hop(a: a, b: b, k: p - Double(k))
+        moving = true
+        cam = Camera(x: to.x + drift.x, y: to.y + drift.y, s: to.s * exp(drift.s), fit: cam.fit)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(140))
+            guard swipedAt == now, flight == nil, hop != nil else { return }
+            hop = nil
+            settle()
+        }
+    }
+
+    /// Search, at the bottom in thumb's reach: a row of result cards, chips to narrow it, then the bar.
+    private func searchDock(size: CGSize) -> some View {
+        VStack(spacing: 10) {
+            if asking && focus == nil { deck(size: size) }
+            if searching { searchChips }
+            searchBar
+        }
+        .animation(.snappy(duration: 0.25), value: searching)
+    }
+
+    private func deck(size: CGSize) -> some View {
+        let margin: CGFloat = 26
+        let width = max(200, size.width - margin * 2)
+        let pitch = width + 10
+        return ScrollView(.horizontal) {
+            LazyHStack(spacing: 10) {
+                ForEach(Array(found.enumerated()), id: \.offset) { k, t in
+                    titleCard(t)
+                        .frame(width: width)
+                        .opacity(k == at ? 1 : 0.6)
                 }
-                ForEach(found.prefix(100)) { t in
-                    TitleCard(title: t, review: store.data.reviews[t.id]) {
-                        if store.ratings[t.id] == nil { SaveRateButtons(id: t.id) }
+                addCard
+                    .frame(width: width)
+                    .id(found.count)
+            }
+            .scrollTargetLayout()
+            .background(
+                GeometryReader { g in
+                    Color.clear.onChange(of: g.frame(in: .named("deck")).minX) { _, x in
+                        swiped(to: Double((margin - x) / pitch))
                     }
-                    .onTapGesture { reveal(t) }
                 }
-                Button { adding = true } label: {
-                    Label("Can’t find it? Add “\(typed)”", systemImage: "plus")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(maxWidth: .infinity).frame(height: 48)
-                        .background(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            )
+        }
+        .contentMargins(.horizontal, margin, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $deckID)
+        .scrollIndicators(.hidden)
+        .coordinateSpace(.named("deck"))
+        .frame(height: 98)
+        .id(deckKey)
+    }
+
+    @ViewBuilder private var addCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 18)
+        if typed.isEmpty {
+            Text(found.isEmpty ? "Nothing matches." : "That’s the best known of them.")
+                .font(.system(size: 14)).foregroundStyle(Theme.text2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(shape.fill(.ultraThinMaterial))
+        } else {
+            Button { adding = true } label: {
+                Label("\(found.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", systemImage: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(2)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(shape.fill(.ultraThinMaterial))
+                    .overlay(shape.strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var searchChips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                searchChip("Movies", on: type == .movie, tint: Theme.accent) { type = type == .movie ? nil : .movie }
+                searchChip("Shows", on: type == .tv, tint: Theme.accent) { type = type == .tv ? nil : .tv }
+                ForEach(catalog.genres, id: \.self) { g in
+                    searchChip(g, on: genres.contains(g), tint: Catalog.color(forGenre: g)) {
+                        if genres.contains(g) { genres.remove(g) } else { genres.insert(g) }
+                    }
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 62)
-            .padding(.bottom, 24)
         }
-        .scrollDismissesKeyboard(.immediately)
-        .background(Theme.bg.opacity(0.97).ignoresSafeArea())
+        .scrollIndicators(.hidden)
         .transition(.opacity)
     }
 
-    /// Closes the list and flies to a title on the map, or opens it if it isn't on the map.
-    private func reveal(_ t: Title) {
-        searchFocused = false
-        listing = false
-        guard let i = catalog.order(of: t.id), i < sky.count, mapSize != .zero else { return router.open(t.id) }
-        spotHood = nil
-        focus = .title(i)
-        fly(to: CGPoint(x: sky.xs[i], y: sky.ys[i]), span: 0.02, size: mapSize, bottom: 230)
+    /// A chip that reads over the map.
+    private func searchChip(_ label: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+        Chip(label: label, on: on, tint: tint, action: action)
+            .background(Capsule().fill(Theme.bg.opacity(0.85)))
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
+                TextField("Fly to a movie, show, director…", text: $query)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !found.isEmpty {
+                    Text("\(at + 1)/\(found.count)")
+                        .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.text2)
+                        .accessibilityLabel("Result \(at + 1) of \(found.count)")
+                }
+                if searching {
+                    Button(action: clearOrClose) {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text2)
+                            .frame(width: 30, height: 48).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(asking ? "Clear search" : "Close search")
+                }
+            }
+            .padding(.leading, 16).padding(.trailing, 10)
+            .frame(height: 48)
+            .background(Capsule().fill(.regularMaterial))
+            .overlay(Capsule().strokeBorder(searchFocused ? Theme.accent.opacity(0.7) : Theme.border))
+            if found.count > 1 && focus == nil {
+                HStack(spacing: 0) {
+                    stepButton("chevron.left", "Previous result", to: at - 1)
+                    stepButton("chevron.right", "Next result", to: at + 1)
+                }
+                .background(Capsule().fill(.regularMaterial))
+                .overlay(Capsule().strokeBorder(Theme.border))
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+    }
+
+    private func stepButton(_ icon: String, _ label: String, to k: Int) -> some View {
+        let there = found.indices.contains(k)
+        return Button { go(to: k) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(there ? Color.white : Theme.text3)
+                .frame(width: 46, height: 48)
+                .contentShape(Rectangle())
+        }
+        .disabled(!there)
+        .accessibilityLabel(label)
+    }
+
+    /// Clears what you're looking for, ready to type again; with nothing to clear, puts search away.
+    private func clearOrClose() {
+        guard asking else { return closeSearch() }
+        query = ""
+        type = nil
+        genres = []
+        searchFocused = true
     }
 
     /// The filters in use, as chips you can tap to remove.
@@ -955,29 +1245,37 @@ struct GalaxyView: View {
         }
     }
 
+    /// A title's card: from a tap on the map (which can be closed) or in the row of search results.
+    private func titleCard(_ t: Title, onClose: (() -> Void)? = nil) -> some View {
+        let hood = catalog.order(of: t.id).flatMap { $0 < sky.count ? sky.hood(at: $0) : nil }
+        return HStack(spacing: 12) {
+            PosterView(title: t, px: 120, showTitle: false)
+                .frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(onClose == nil ? 2 : 1)
+                Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
+                if let hood {
+                    Label { Text(hood.label) } icon: { Circle().fill(hood.color).frame(width: 7, height: 7) }
+                        .font(.system(size: 12)).foregroundStyle(Theme.text2)
+                }
+            }
+            Spacer(minLength: 6)
+            if let r = store.data.reviews[t.id] { VerdictBadge(review: r) } else { SaveRateButtons(id: t.id) }
+            if let onClose {
+                Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(Theme.text2) }.accessibilityLabel("Close")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .onTapGesture { router.open(t.id) }
+    }
+
     @ViewBuilder private var card: some View {
         switch focus {
         case .title(let i):
-            let t = catalog.titles[i]
-            HStack(spacing: 12) {
-                PosterView(title: t, px: 120, showTitle: false)
-                    .frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 7))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                    Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
-                    if let h = sky.hood(at: i) {
-                        Label { Text(h.label) } icon: { Circle().fill(h.color).frame(width: 7, height: 7) }
-                            .font(.system(size: 12)).foregroundStyle(Theme.text2)
-                    }
-                }
-                Spacer(minLength: 6)
-                if let r = store.data.reviews[t.id] { VerdictBadge(review: r) } else { SaveRateButtons(id: t.id) }
-                Button { focus = nil } label: { Image(systemName: "xmark").foregroundStyle(Theme.text2) }.accessibilityLabel("Close")
-            }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
-            .padding(.horizontal, 12).padding(.bottom, 10)
-            .onTapGesture { router.open(t.id) }
+            titleCard(catalog.titles[i], onClose: { focus = nil }).padding(.horizontal, 12)
         case .hood(let id):
             groupCard(label: sky.hoods[id].label, color: sky.hoods[id].color, total: sky.hoods[id].n) { _, i in sky.hood(at: i)?.id == id }
         case nil:
@@ -1022,7 +1320,7 @@ struct GalaxyView: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
-        .padding(.horizontal, 12).padding(.bottom, 10)
+        .padding(.horizontal, 12)
     }
 }
 

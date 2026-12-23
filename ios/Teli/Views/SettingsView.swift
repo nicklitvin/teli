@@ -21,7 +21,7 @@ struct SettingsView: View {
                     Image(systemName: "person").foregroundStyle(Theme.accentText).frame(width: 24)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Your name").font(.system(size: 15, weight: .semibold))
-                        Text("Shown to your crew").font(.system(size: 12)).foregroundStyle(Theme.text2)
+                        Text("Titles your logbook").font(.system(size: 12)).foregroundStyle(Theme.text2)
                     }
                     TextField("Add a name", text: $name)
                         .multilineTextAlignment(.trailing)
@@ -35,9 +35,9 @@ struct SettingsView: View {
             group {
                 VStack(spacing: 0) {
                     if let exportURL {
-                        ShareLink(item: exportURL) { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist, or send it to your crew") }
+                        ShareLink(item: exportURL) { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
                     } else {
-                        Button { prepareExport() } label: { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist, or send it to your crew") }
+                        Button { prepareExport() } label: { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
                     }
                     Divider().overlay(Theme.border)
                     Button { importing = true } label: { row("square.and.arrow.down", "Import backup", "Replace everything here with a backup file") }

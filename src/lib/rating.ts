@@ -9,7 +9,7 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** How long a rating's note can be: a line, not a review. */
 export const MAX_NOTE = 100;
 
-/** A note from anything (a backup, a crewmate's row): one line, trimmed, at most MAX_NOTE characters. */
+/** A note from anything (a backup, storage): one line, trimmed, at most MAX_NOTE characters. */
 export const cleanNote = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE) : '');
 
 /**
@@ -35,12 +35,6 @@ export function noteFromTags(tags: unknown, labels: unknown): string {
  * recommendations. Giving up on something counts against titles like it, but less than bad.
  */
 export const pull = (r: Pick<Review, 'verdict' | 'again'>) => ({ good: 0.75, ok: -0.1, bad: -0.9, dnf: -0.5 })[r.verdict] + (r.again ? 0.25 : 0);
-
-/**
- * How glad you'd be to watch it with the crew, 0–1. Having seen it already, whether you'd watch it
- * again matters as much as whether it was good.
- */
-export const appeal = (r: Pick<Review, 'verdict' | 'again'>) => ({ good: 0.6, ok: 0.3, bad: 0, dnf: 0.1 })[r.verdict] + (r.again ? 0.4 : 0);
 
 const tier = (r: Pick<Review, 'verdict' | 'again'>) => VERDICTS.indexOf(r.verdict) * 2 + (r.again ? 0 : 1);
 

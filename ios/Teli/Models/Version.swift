@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.11.0", date: "2026-12-23", items: [
+            "Galaxy: search sits at the bottom, in thumb’s reach",
+            "Swipe through search results and the map flies from one title to the next, or tap the arrows",
+            "The Crew tab is gone",
+        ]),
         Note(version: "1.10.0", date: "2026-11-30", items: [
             "For You leaves out your watchlist, and saving a card takes it out of the feed",
             "Switching Discover on or off starts the feed from the top",

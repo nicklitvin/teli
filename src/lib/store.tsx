@@ -28,7 +28,7 @@ const without = (o: Record<string, number>, id: string) => {
 };
 
 /**
- * Accepts anything (localStorage, an imported file, a crewmate's row) and returns a valid Data,
+ * Accepts anything (localStorage, an imported file) and returns a valid Data,
  * dropping unknown ids. Keywords on older ratings become their note. Old ranked backups come in as pending reviews: liked, fine and
  * didn't like become good, ok and bad, in their old order, until you look at them again.
  * Hand-added titles join the catalog first, so ratings of them count; ones a catalog update now
@@ -86,7 +86,7 @@ export function sanitize(x: unknown): Data {
 /** A note as a field to spread into a review, leaving it out when empty. */
 const note = (n: string) => (n ? { note: n } : {});
 
-/** Keeps a hand-added title (maybe one a crewmate added) with your data once you rate or save it, so it's still there next time. */
+/** Keeps a hand-added title with your data once you rate or save it, so it's still there next time. */
 const keep = (custom: Title[], id: string) =>
   isCustom(id) && !custom.some((t) => t.id === id) && BY_ID.has(id) ? [...custom, BY_ID.get(id)!] : custom;
 

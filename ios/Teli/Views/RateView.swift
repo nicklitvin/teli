@@ -80,7 +80,7 @@ struct RateView: View {
                         Toggle(isOn: $again) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Would watch again").font(.system(size: 16, weight: .semibold))
-                                Text("Rewatches show up as picks in your crew").font(.system(size: 13)).foregroundStyle(Theme.text2)
+                                Text("Counts for more in your recommendations").font(.system(size: 13)).foregroundStyle(Theme.text2)
                             }
                         }
                         .toggleStyle(.switch)
