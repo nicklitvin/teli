@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.15.1',
+    date: '2026-12-24',
+    items: ['New app icon: a TV with a galaxy ring around it'],
+  },
+  {
     version: '1.15.0',
     date: '2026-12-24',
     items: [

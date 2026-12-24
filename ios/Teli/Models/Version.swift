@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.15.1", date: "2026-12-24", items: [
+            "New app icon: a TV with a galaxy ring around it",
+        ]),
         Note(version: "1.15.0", date: "2026-12-24", items: [
             "Filters start with one choice: For you, Discover or Watched. Only one is on at a time, and everything below narrows it",
             "Each card shows which of the three you're looking at, and searching in Watched looks only through what you've rated",
