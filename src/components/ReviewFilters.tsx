@@ -1,27 +1,29 @@
+import type { ReactNode } from 'react';
 import type { Verdict } from '../types';
 import { VERDICTS, VERDICT_LABEL, type ReviewFilter } from '../lib/rating';
+import { MehIcon, PauseIcon, RefreshIcon, ThumbIcon } from './Icons';
+import { Tile } from './ui';
 
 const COLOR: Record<Verdict, string> = { good: 'var(--liked)', ok: 'var(--fine)', bad: 'var(--disliked)', dnf: 'var(--quit)' };
+const ICON: Record<Verdict, ReactNode> = {
+  good: <ThumbIcon size={20} />, ok: <MehIcon size={20} />, bad: <ThumbIcon size={20} down />, dnf: <PauseIcon size={20} />,
+};
 
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
 
-/** Filter groups for your ratings: verdicts and would watch again. */
+/** Filters for your ratings: verdicts (any of the ones picked) and would watch again. */
 export function ReviewFilterGroups({ value, onChange }: { value: ReviewFilter; onChange: (f: ReviewFilter) => void }) {
+  const n = value.verdicts.length + (value.again ? 1 : 0);
   return (
-    <div className="filter-group" role="group" aria-label="Rating">
-      <p className="filter-label">Rating{value.verdicts.length > 1 ? ' · any of these' : ''}</p>
-      <div className="genre-wrap">
+    <section aria-label="Rating">
+      <h3>Rating{n > 0 && <b>{n}</b>}</h3>
+      <div className="tiles rating">
         {VERDICTS.map((v) => (
-          <button key={v} className={`chip toggle ${value.verdicts.includes(v) ? 'on' : ''}`} style={{ ['--c' as string]: COLOR[v] }}
-            onClick={() => onChange({ ...value, verdicts: toggle(value.verdicts, v) })} aria-pressed={value.verdicts.includes(v)}>
-            {VERDICT_LABEL[v]}
-          </button>
+          <Tile key={v} icon={ICON[v]} color={COLOR[v]} label={VERDICT_LABEL[v]} on={value.verdicts.includes(v)}
+            onClick={() => onChange({ ...value, verdicts: toggle(value.verdicts, v) })} />
         ))}
-        <button className={`chip toggle ${value.again ? 'on' : ''}`} style={{ ['--c' as string]: 'var(--accent-2)' }}
-          onClick={() => onChange({ ...value, again: !value.again })} aria-pressed={value.again}>
-          Would watch again
-        </button>
+        <Tile icon={<RefreshIcon size={20} />} label="Would rewatch" on={value.again} onClick={() => onChange({ ...value, again: !value.again })} />
       </div>
-    </div>
+    </section>
   );
 }

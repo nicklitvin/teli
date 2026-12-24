@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.16.2',
+    date: '2026-12-24',
+    items: ['One look for every filter: the tiles from Show me are now used for sorting, ratings, type, genres and the map'],
+  },
+  {
     version: '1.16.1',
     date: '2026-12-24',
     items: ['The settings gear sits in the bottom row with the other buttons, in reach of your thumb'],

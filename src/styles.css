@@ -267,11 +267,7 @@ h1, h2, h3, p { margin: 0; }
   background: rgba(5, 6, 15, 0.5); color: #fff; border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
-.pill-btn { padding: 0 16px; height: 38px; border-radius: 999px; border: 1px solid var(--border-hi); color: var(--text); font-weight: 500; font-size: 13px; }
-.pill-btn:hover { background: var(--surface-hi); }
 .pills { display: flex; gap: 6px; }
-.pill { padding: 5px 13px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; font-weight: 550; color: var(--text-2); }
-.pill.on { background: var(--text); border-color: var(--text); color: var(--space); }
 
 /* ---------- Segmented control ---------- */
 .segmented {
@@ -333,7 +329,6 @@ h1, h2, h3, p { margin: 0; }
 .stat-minis b { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .stat-minis.lately { grid-template-columns: 1fr 1fr; padding-top: 2px; }
 .stat-minis.lately b { font-size: 15px; color: var(--accent-text); }
-.filter-label { font-family: var(--font-display); font-size: 16px; font-weight: 650; margin-bottom: 10px; }
 
 /* ---------- Search ---------- */
 .search-bar { display: flex; align-items: center; gap: 8px; }
@@ -360,7 +355,7 @@ h1, h2, h3, p { margin: 0; }
   border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
 }
 .chip.plain { color: var(--text-2); background: var(--surface-hi); border-color: var(--border); font-weight: 500; text-transform: capitalize; }
-.chip.toggle, .pill { background: rgba(255, 255, 255, 0.08); border: 0; color: var(--text); padding: 9px 15px; font-size: 14px; font-weight: 550; transition: background 0.15s, color 0.15s; }
+.chip.toggle { background: rgba(255, 255, 255, 0.08); border: 0; color: var(--text); padding: 9px 15px; font-size: 14px; font-weight: 550; transition: background 0.15s, color 0.15s; }
 .chip.toggle.on { background: var(--c); color: var(--on-glow); }
 
 /* ---------- Settings ---------- */
@@ -435,38 +430,27 @@ h1, h2, h3, p { margin: 0; }
 .filters-head .icon-btn { width: 34px; height: 34px; border: 0; background: rgba(255, 255, 255, 0.1); }
 .filters-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 28px; padding: 4px var(--pad) 28px; }
 .filters-body > * { flex: none; }
-.filters .segmented { height: 44px; }
-.filters .segmented button { font-size: 14px; }
-.filters h3, .filters .filter-label { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.filters h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
 .filters h3 b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: grid; place-items: center; background: #fff; color: var(--on-glow); font: 700 12px var(--font); }
 /* Sideways rows that run off the edge of the sheet. */
 .filter-scroll { display: flex; flex-direction: column; gap: 8px; margin: 0 calc(var(--pad) * -1); overflow-x: auto; scrollbar-width: none; }
 .filter-scroll::-webkit-scrollbar { display: none; }
 .filter-scroll > div { display: flex; gap: 8px; width: max-content; padding: 0 var(--pad); }
-.pill { border-radius: 999px; padding: 11px 17px; white-space: nowrap; }
-.pill.on { background: #fff; color: var(--on-glow); }
-.genre-tile {
-  position: relative; width: 116px; height: 64px; padding: 0 12px 10px; border-radius: 16px; display: flex; align-items: flex-end;
-  font-size: 14px; font-weight: 650; color: #fff; transition: background 0.2s, box-shadow 0.2s;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 46%, #10122a), color-mix(in srgb, var(--c) 14%, #10122a));
-}
-.genre-tile.on { background: linear-gradient(150deg, color-mix(in srgb, var(--c) 88%, white), color-mix(in srgb, var(--c) 72%, black)); box-shadow: inset 0 0 0 2px #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
-.genre-tile svg { position: absolute; top: 9px; right: 10px; }
-.mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mode-cards button { display: flex; flex-direction: column; gap: 2px; padding: 13px 12px; border-radius: 18px; background: rgba(255, 255, 255, 0.06); transition: background 0.2s, box-shadow 0.2s; }
-.mode-cards button.on { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 0 0 2px #fff; }
-.mode-cards svg { margin-bottom: 8px; color: var(--accent-text); }
-.mode-cards strong { font-size: 15px; font-weight: 650; }
+/* Every choice in the filters is on the same dim glass, outlined in white while it's on: tiles, and `pick`s for long lists. */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tiles.three { grid-template-columns: repeat(3, 1fr); }
+.tiles.rating { grid-template-columns: repeat(6, 1fr); }
+.tiles.rating .tile { grid-column: span 2; }
+.tiles.rating .tile:nth-child(n + 4) { grid-column: span 3; }
+.tile, .pick { background: rgba(255, 255, 255, 0.06); color: var(--text); transition: background 0.2s, box-shadow 0.2s; }
+.tile.on, .pick.on { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 0 0 2px #fff; }
+.tile { display: flex; flex-direction: column; gap: 2px; padding: 13px 12px; border-radius: 18px; }
+.tile svg { margin-bottom: 8px; color: var(--c, var(--accent-text)); }
+.tile i { width: 12px; height: 12px; margin-bottom: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
+.tile strong { font-size: 15px; font-weight: 650; white-space: nowrap; }
+.filter-scroll .tile { width: 118px; }
+.pick { height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
 .filters small { font-size: 12.5px; line-height: 1.35; font-weight: 400; color: var(--text-2); }
-.filter-list { border-radius: 18px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
-.filter-list > * { width: 100%; min-height: 56px; padding: 10px 14px; display: flex; align-items: center; gap: 13px; font-size: 15px; font-weight: 550; }
-.filter-list > * + * { border-top: 1px solid rgba(255, 255, 255, 0.07); }
-.filter-list b { flex: 1; font-weight: 550; }
-.filter-list .switch span[aria-hidden] { width: 48px; height: 29px; border-radius: 15px; background: rgba(255, 255, 255, 0.16); }
-.filter-list .switch span[aria-hidden]::after { width: 25px; height: 25px; }
-.filter-list .switch input:checked + span { background: var(--accent); box-shadow: none; }
-.filter-list .switch input:checked + span::after { transform: translateX(19px); }
-.filter-list .switch:has(:disabled) { opacity: 0.45; }
 .filters-foot { flex: none; padding: 12px var(--pad) max(16px, var(--safe-bottom)); border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .filters-foot button { width: 100%; height: 54px; border-radius: 999px; background: #fff; color: var(--on-glow); font-size: 16px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
 .filters-foot button:active { opacity: 0.85; }
@@ -583,13 +567,6 @@ h1, h2, h3, p { margin: 0; }
 .person-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .person.add { cursor: pointer; color: var(--accent-text); font-weight: 600; position: relative; }
 .person.add:hover { background: var(--surface-hi); }
-.switch { position: relative; flex: none; cursor: pointer; }
-.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.switch span[aria-hidden] { display: block; width: 36px; height: 20px; border-radius: 10px; background: var(--bg-3); position: relative; transition: background 0.2s, box-shadow 0.2s; }
-.switch span[aria-hidden]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transition: transform 0.15s; }
-.switch input:checked + span { background: var(--accent); box-shadow: 0 0 12px rgba(139, 123, 255, 0.5); }
-.switch input:checked + span::after { transform: translateX(16px); }
-.switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 /* ---------- Sheets ---------- */
 .sheet-root { position: fixed; inset: 0; }

@@ -59,7 +59,16 @@ struct GalaxyView: View {
         var own: Bool { self == .watched || self == .saved }
     }
     /// The order of what you've watched or saved.
-    enum Sort: String, CaseIterable { case new = "Recent", old = "Oldest", best = "Best" }
+    enum Sort: String, CaseIterable {
+        case new = "Recent", old = "Oldest", best = "Best"
+        var icon: String {
+            switch self {
+            case .new: "clock"
+            case .old: "hourglass"
+            case .best: "trophy"
+            }
+        }
+    }
     enum Dimension: String, CaseIterable, Identifiable {
         case genres = "Genres", decades = "Decades", themes = "Themes", creators = "Creators"
         var id: String { rawValue }
@@ -1296,8 +1305,12 @@ struct GalaxyView: View {
                     if watchedOnly { ratingSection }
                     VStack(alignment: .leading, spacing: 12) {
                         heading("Type")
-                        PillPicker(options: [nil, .movie, .tv], selection: $type) { (m: MediaType?) in m?.plural ?? "All" }
-                            .padding(.horizontal, 20)
+                        tileRow {
+                            tile("All", icon: "square.grid.2x2", on: type == nil) { type = nil }
+                            tile("Movies", icon: "film", on: type == .movie) { type = .movie }
+                            tile("Shows", icon: "tv", on: type == .tv) { type = .tv }
+                        }
+                        .padding(.horizontal, 20)
                     }
                     genreSection
                     pillSection(.decades, rows: 1)
@@ -1408,29 +1421,9 @@ struct GalaxyView: View {
     }
 
     private func genreTile(_ g: String) -> some View {
-        let on = picks[.genres]?.contains(g) ?? false
-        let tint = Catalog.color(forGenre: g)
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let fill = LinearGradient(colors: [tint.opacity(on ? 1 : 0.45), tint.opacity(on ? 0.75 : 0.14)],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) { togglePick(.genres, g) }
-        } label: {
-            Text(g)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(on ? 0.4 : 0), radius: 2, y: 1)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(12)
-                .frame(width: 118, height: 66, alignment: .bottomLeading)
-                .background(shape.fill(fill))
-                .overlay(shape.strokeBorder(Color.white, lineWidth: on ? 2 : 0))
-                .overlay(alignment: .topTrailing) {
-                    if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white).padding(10) }
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        tile(g, tint: Catalog.color(forGenre: g), on: picks[.genres]?.contains(g) ?? false) { togglePick(.genres, g) }
+            .frame(width: 122)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func pillSection(_ d: Dimension, rows n: Int) -> some View {
@@ -1448,20 +1441,68 @@ struct GalaxyView: View {
         return choice(label, on: on) { togglePick(d, k) }
     }
 
-    /// A pill that turns white while it's on.
+    /// One of a long list.
     private func choice(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.snappy(duration: 0.2)) { action() }
         } label: {
             Text(label)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(on ? Theme.onGlow : Color.white)
-                .padding(.horizontal, 17)
-                .frame(height: 42)
-                .background(Capsule().fill(on ? Color.white : Color.white.opacity(0.08)))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .modifier(Glass(on: on, radius: 14))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// What every choice in the filters sits on: dim glass, outlined in white while it's on.
+    private struct Glass: ViewModifier {
+        let on: Bool
+        let radius: CGFloat
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            return content
+                .background(shape.fill(Color.white.opacity(on ? 0.13 : 0.06)))
+                .overlay(shape.strokeBorder(Color.white, lineWidth: on ? 2 : 0))
+                .contentShape(shape)
+        }
+    }
+
+    /// A choice in the filters: an icon (or, without one, a dot in `tint`), its name and maybe a hint.
+    private func tile(_ label: String, icon: String? = nil, hint: String? = nil, tint: Color = Theme.accentText,
+                      on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { action() }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                tileMark(icon, tint: tint).frame(height: 22).padding(.bottom, 6)
+                Text(label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
+                if let hint { Text(hint).font(.system(size: 12.5)).foregroundStyle(Theme.text2) }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(Glass(on: on, radius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Tiles side by side, as tall as the tallest.
+    private func tileRow<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: 8) { content() }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func tileMark(_ icon: String?, tint: Color) -> some View {
+        if let icon {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+        } else {
+            Circle().fill(tint).frame(width: 12, height: 12).shadow(color: tint, radius: 6)
+        }
     }
 
     /// What the cards are.
@@ -1477,71 +1518,61 @@ struct GalaxyView: View {
     }
 
     private func sourceRow(_ pair: [Source]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(pair) { s in sourceCard(s) }
+        tileRow {
+            ForEach(pair) { s in
+                tile(s.rawValue, icon: s.icon, hint: s.hint, on: source == s) { select(s) }
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var sortSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Sort")
-            PillPicker(options: watchedOnly ? Sort.allCases : [.new, .old], selection: $sort) { (s: Sort) in s.rawValue }
-                .padding(.horizontal, 20)
+            tileRow {
+                ForEach(watchedOnly ? Sort.allCases : [Sort.new, Sort.old], id: \.self) { s in
+                    tile(s.rawValue, icon: s.icon, on: sort == s) { sort = s }
+                }
+            }
+            .padding(.horizontal, 20)
         }
     }
 
     private var ratingSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Rating", count: verdicts.count + (again ? 1 : 0))
-            FlowLayout(spacing: 8) {
-                ForEach(Verdict.allCases) { v in
-                    choice(v.label, on: verdicts.contains(v)) {
-                        if verdicts.contains(v) { verdicts.remove(v) } else { verdicts.insert(v) }
-                    }
+            VStack(spacing: 8) {
+                tileRow {
+                    verdictTile(.good, icon: "hand.thumbsup")
+                    verdictTile(.ok, icon: "face.smiling")
+                    verdictTile(.bad, icon: "hand.thumbsdown")
                 }
-                choice("Would watch again", on: again) { again.toggle() }
+                tileRow {
+                    verdictTile(.dnf, icon: "pause.circle")
+                    tile("Would rewatch", icon: "arrow.clockwise", on: again) { again.toggle() }
+                }
             }
             .padding(.horizontal, 20)
         }
     }
 
-    private func sourceCard(_ s: Source) -> some View {
-        let on = source == s
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) { select(s) }
-        } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Image(systemName: s.icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.accentText)
-                    .frame(height: 22).padding(.bottom, 6)
-                Text(s.rawValue).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(s.hint).font(.system(size: 12.5)).foregroundStyle(Theme.text2)
-            }
-            .multilineTextAlignment(.leading)
-            .padding(12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(shape.fill(Color.white.opacity(on ? 0.13 : 0.06)))
-            .overlay(shape.strokeBorder(Color.white, lineWidth: on ? 2 : 0))
-            .contentShape(shape)
+    private func verdictTile(_ v: Verdict, icon: String) -> some View {
+        tile(v.label, icon: icon, tint: Theme.verdict(v), on: verdicts.contains(v)) {
+            if verdicts.contains(v) { verdicts.remove(v) } else { verdicts.insert(v) }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// How the map is drawn.
     private var mapSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Map")
-            VStack(spacing: 0) {
-                Toggle("Names", isOn: $names).frame(minHeight: 54)
-                Divider().overlay(Color.white.opacity(0.05))
-                Toggle("Posters", isOn: $posters).frame(minHeight: 54).disabled(!names)
+            tileRow {
+                tile("Names", icon: "textformat", hint: "Label the dots", on: names) { names.toggle() }
+                // Posters go with the names, so turning them on brings the names back.
+                tile("Posters", icon: "photo", hint: "Art by each name", on: posters && names) {
+                    posters = !(posters && names)
+                    names = true
+                }
             }
-            .font(.system(size: 16, weight: .medium))
-            .tint(Theme.accent)
-            .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06)))
             .padding(.horizontal, 20)
         }
     }

@@ -11,13 +11,13 @@ import { useStore } from '../lib/store';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
-import { BookmarkIcon, CheckIcon, EyeSlashIcon, FilterIcon, GearIcon, PlusIcon, SparklesIcon, StarIcon, XIcon } from '../components/Icons';
+import { BookmarkIcon, CheckIcon, ClockIcon, EyeSlashIcon, FilmIcon, FilterIcon, GearIcon, GridIcon, HourglassIcon, ImageIcon, LetterIcon, PlusIcon, SparklesIcon, StarIcon, TrophyIcon, TvIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterGroups } from '../components/ReviewFilters';
 import { SkyMap, ZoomControl, type FlyTo, type Zoomer } from '../components/SkyMap';
 import { Sheet } from '../components/Sheet';
 import { SkyDock, type DockHandle } from '../components/SkyDock';
-import { Screen, Segmented } from '../components/ui';
+import { Screen, Tile } from '../components/ui';
 
 const MAX_RESULTS = 80;
 const MAX_PICKS = 300; // far more than anyone swipes through in one go
@@ -31,11 +31,15 @@ const SOURCES: { value: Source; label: string; hint: string; Icon: typeof StarIc
 ];
 /** The order of what you've watched or saved. */
 type Sort = 'new' | 'old' | 'best';
-const SORTS: { value: Sort; label: string }[] = [{ value: 'new', label: 'Recent' }, { value: 'old', label: 'Oldest' }, { value: 'best', label: 'Best' }];
+const SORTS: { value: Sort; label: string; Icon: typeof StarIcon }[] = [
+  { value: 'new', label: 'Recent', Icon: ClockIcon }, { value: 'old', label: 'Oldest', Icon: HourglassIcon }, { value: 'best', label: 'Best', Icon: TrophyIcon },
+];
 const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, {
   month: 'short', day: 'numeric', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
 });
-const TYPES: { value: MediaType | 'all'; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'movie', label: 'Movies' }, { value: 'tv', label: 'Shows' }];
+const TYPES: { value: MediaType | null; label: string; Icon: typeof StarIcon }[] = [
+  { value: null, label: 'All', Icon: GridIcon }, { value: 'movie', label: 'Movies', Icon: FilmIcon }, { value: 'tv', label: 'Shows', Icon: TvIcon },
+];
 
 const DECADES = [...UNIVERSE.decades].reverse();
 const themeName = (k: string) => k[0].toUpperCase() + k.slice(1).replace(/-/g, ' ');
@@ -449,24 +453,30 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
             <div className="filters-body">
               <section aria-label="Show me">
                 <h3>Show me</h3>
-                <div className="mode-cards" role="radiogroup" aria-label="Show me">
+                <div className="tiles" role="radiogroup" aria-label="Show me">
                   {SOURCES.map(({ value, label, hint, Icon }) => (
-                    <button key={value} role="radio" className={source === value ? 'on' : ''} aria-checked={source === value} onClick={() => showSource(value)}>
-                      <Icon size={20} /><strong>{label}</strong><small>{hint}</small>
-                    </button>
+                    <Tile key={value} radio icon={<Icon size={20} />} label={label} hint={hint} on={source === value} onClick={() => showSource(value)} />
                   ))}
                 </div>
               </section>
               {own && (
                 <section aria-label="Sort">
                   <h3>Sort</h3>
-                  <Segmented<Sort> value={sort} options={watchedOnly ? SORTS : SORTS.slice(0, 2)} onChange={(v) => { setSort(v); setFocus(null); }} />
+                  <div className={`tiles ${watchedOnly ? 'three' : ''}`} role="radiogroup" aria-label="Sort">
+                    {(watchedOnly ? SORTS : SORTS.slice(0, 2)).map(({ value, label, Icon }) => (
+                      <Tile key={value} radio icon={<Icon size={20} />} label={label} on={sort === value} onClick={() => { setSort(value); setFocus(null); }} />
+                    ))}
+                  </div>
                 </section>
               )}
               {watchedOnly && <ReviewFilterGroups value={rf} onChange={setRf} />}
               <section aria-label="Type">
                 <h3>Type</h3>
-                <Segmented<MediaType | 'all'> value={type ?? 'all'} options={TYPES} onChange={(v) => { setType(v === 'all' ? null : v); setFocus(null); }} />
+                <div className="tiles three" role="radiogroup" aria-label="Type">
+                  {TYPES.map(({ value, label, Icon }) => (
+                    <Tile key={label} radio icon={<Icon size={20} />} label={label} on={type === value} onClick={() => { setType(value); setFocus(null); }} />
+                  ))}
+                </div>
               </section>
               {DIMS.map(({ value, label }) => {
                 const n = picks[value].length;
@@ -478,11 +488,11 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                         <div key={r}>
                           {row.map((k) => {
                             const on = picks[value].includes(k);
-                            return (
-                              <button key={k} aria-pressed={on} onClick={() => togglePick(value, k)}
-                                className={`${value === 'genres' ? 'genre-tile' : 'pill'} ${on ? 'on' : ''}`}
-                                style={value === 'genres' ? { ['--c' as string]: GENRE_COLORS[k] } : undefined}>
-                                {value === 'themes' ? themeName(k) : k}{value === 'genres' && on && <CheckIcon size={14} strokeWidth={3.2} />}
+                            return value === 'genres' ? (
+                              <Tile key={k} color={GENRE_COLORS[k]} label={k} on={on} onClick={() => togglePick(value, k)} />
+                            ) : (
+                              <button key={k} aria-pressed={on} className={`pick ${on ? 'on' : ''}`} onClick={() => togglePick(value, k)}>
+                                {value === 'themes' ? themeName(k) : k}
                               </button>
                             );
                           })}
@@ -494,11 +504,14 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
               })}
               <section aria-label="Map">
                 <h3>Map</h3>
-                <div className="filter-list">
-                  <label className="switch"><b>Names</b>
-                    <input type="checkbox" checked={names === 'on'} onChange={(e) => setNames(e.target.checked ? 'on' : 'off')} /><span aria-hidden /></label>
-                  <label className="switch"><b>Posters</b>
-                    <input type="checkbox" disabled={names === 'off'} checked={posters === 'on' && names === 'on'} onChange={(e) => setPosters(e.target.checked ? 'on' : 'off')} /><span aria-hidden /></label>
+                <div className="tiles">
+                  <Tile icon={<LetterIcon size={20} />} label="Names" hint="Label the dots" on={names === 'on'} onClick={() => setNames(names === 'on' ? 'off' : 'on')} />
+                  {/* Posters go with the names, so turning them on brings the names back. */}
+                  <Tile icon={<ImageIcon size={20} />} label="Posters" hint="Art by each name" on={posters === 'on' && names === 'on'}
+                    onClick={() => {
+                      setPosters(posters === 'on' && names === 'on' ? 'off' : 'on');
+                      setNames('on');
+                    }} />
                 </div>
               </section>
             </div>
