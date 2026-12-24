@@ -21,6 +21,14 @@ platform :ios do
     UI.user_error!("No app with bundle ID #{BUNDLE_ID} in App Store Connect") unless app
     UI.message("Name: #{app.name}")
     app.get_app_store_versions.each { |v| UI.message("Version #{v.version_string}: #{v.app_version_state || v.app_store_state}") }
+    # Which fields of the draft are filled in (not what they say: these logs are public).
+    if (draft = app.get_edit_app_store_version)
+      draft.get_app_store_version_localizations.each do |l|
+        filled = %w[description keywords support_url marketing_url promotional_text].select { |f| l.public_send(f).to_s != "" }
+        shots = l.get_app_screenshot_sets.sum { |set| (set.app_screenshots || []).size }
+        UI.message("Draft #{l.locale}: #{filled.empty? ? 'no text' : filled.join(', ')}; #{shots} screenshots")
+      end
+    end
     Spaceship::ConnectAPI::Build.all(app_id: app.id, limit: 5, sort: "-uploadedDate").first(5).each do |b|
       UI.message("Build #{b.app_version} (#{b.version}): #{b.processing_state}")
     end
