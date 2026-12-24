@@ -125,8 +125,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   zoom?: RefObject<Zoomer | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  // `under`: how much of the canvas the tab bar covers, so names stay above it.
-  const cam = useRef({ x: 0.5, y: 0.5, s: 0, fit: 0, w: 0, h: 0, dpr: 1, under: 0 });
+  // `corner`: the left and bottom edges of the profile button, top right, so names keep clear of it.
+  const cam = useRef({ x: 0.5, y: 0.5, s: 0, fit: 0, w: 0, h: 0, dpr: 1, corner: { x: Infinity, y: 0 } });
   const frame = useRef(0);
   const anim = useRef(0);
   /** Where a swipe through search results wants the view; it trails just behind. */
@@ -337,9 +337,9 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
     // Labels in screen space, skipping any that would overlap one already placed. Each sits on a
     // dark pill or halo so it reads over bright patches.
-    const boxes: Box[] = [];
+    const boxes: Box[] = c.corner.x < c.w ? [[c.corner.x - 6, 0, c.w, c.corner.y + 6]] : [];
     const fits = (x: number, y: number, w: number, h: number) => {
-      if (x < 4 || y < 44 || x + w > c.w - 4 || y + h > c.h - 4 - Math.max(bottom, c.under)) return false;
+      if (x < 4 || y < 44 || x + w > c.w - 4 || y + h > c.h - 4 - bottom) return false;
       if (boxes.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + h > by)) return false;
       boxes.push([x, y, w, h]);
       return true;
@@ -514,8 +514,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       if (!r.width || !r.height) return;
       const c = cam.current;
       c.dpr = Math.min(2, window.devicePixelRatio || 1);
-      const bar = document.querySelector('.tabbar')?.getBoundingClientRect();
-      c.under = bar ? Math.max(0, r.bottom - bar.top) : 0;
+      const b = document.querySelector('.profile-btn')?.getBoundingClientRect();
+      if (b) c.corner = { x: b.left - r.left, y: b.bottom - r.top };
       c.w = r.width;
       c.h = r.height;
       el.width = Math.round(r.width * c.dpr);
@@ -678,10 +678,10 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     onPick(pick);
   };
 
-  // The zoom control zooms about the middle of the map you can see (above any card or the tab bar).
+  // The zoom control zooms about the middle of the map you can see (above the cards).
   const middle = () => {
     const c = cam.current;
-    return { x: c.w / 2, y: (c.h - Math.max(state.current.bottom, c.under)) / 2 };
+    return { x: c.w / 2, y: (c.h - state.current.bottom) / 2 };
   };
   if (zoom) {
     zoom.current = {

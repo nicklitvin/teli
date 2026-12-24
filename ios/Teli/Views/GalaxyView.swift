@@ -145,10 +145,13 @@ struct GalaxyView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        return NavigationStack(path: $router.path) {
             stage
                 .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: Router.Page.self) { _ in ProfileView() }
+                .navigationDestination(for: HiddenTitles.self) { _ in HiddenTitlesView() }
                 .sheet(isPresented: $showFilters) {
                     filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
                 }
@@ -186,30 +189,26 @@ struct GalaxyView: View {
             }
     }
 
+    /// The map fills the whole screen, under the status bar and home indicator; the cards, the row
+    /// under them and the profile button stay inside the safe area.
     private var layers: some View {
         GeometryReader { geo in
+            let inset: EdgeInsets = geo.safeAreaInsets
+            let full = CGSize(width: geo.size.width, height: geo.size.height + inset.top + inset.bottom)
             ZStack(alignment: .bottom) {
                 if sky.isReady {
-                    map(size: geo.size)
+                    map(size: full, top: inset.top)
+                        .frame(width: full.width, height: full.height)
+                        .position(x: full.width / 2, y: full.height / 2 - inset.top)
                 } else {
                     Text("The map needs rebuilding: run npm run map.").foregroundStyle(Theme.text2)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                VStack(spacing: 10) {
-                    card
-                    if focus == nil { deck(size: geo.size) }
-                    searchBar(size: geo.size)
-                }
-                .padding(.bottom, 10)
-                .background(
-                    GeometryReader { g in
-                        Color.clear.onChange(of: g.size.height, initial: true) { _, h in cover = h }
-                    }
-                )
+                dock(size: full, under: inset.bottom)
             }
+            .overlay(alignment: .topTrailing) { profileButton }
             .onAppear {
-                mapSize = geo.size
-                fitIfNeeded(geo.size)
+                resize(full)
                 settle()
                 if feed.isEmpty {
                     // The whole galaxy for a moment, then off to your first pick.
@@ -217,11 +216,47 @@ struct GalaxyView: View {
                     startOver(from: 0, after: 1000)
                 }
             }
-            .onChange(of: geo.size) {
-                mapSize = geo.size
-                fitIfNeeded(geo.size)
-            }
+            .onChange(of: full) { resize(full) }
         }
+    }
+
+    private func resize(_ size: CGSize) {
+        mapSize = size
+        fitIfNeeded(size)
+    }
+
+    /// The cards and the row under them. `under` is what's below: the home indicator or keyboard.
+    private func dock(size: CGSize, under: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            card
+            if focus == nil { deck(size: size) }
+            searchBar(size: size)
+        }
+        .padding(.bottom, 6)
+        .background(
+            GeometryReader { g in
+                Color.clear.onChange(of: g.size.height + under, initial: true) { _, h in cover = h }
+            }
+        )
+    }
+
+    private var profileButton: some View {
+        Button {
+            searchFocused = false
+            router.path.append(Router.Page.profile)
+        } label: {
+            Image(systemName: "person.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.regularMaterial))
+                .overlay(Circle().strokeBorder(Theme.border))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .padding(.trailing, 16)
+        .accessibilityLabel("Profile")
     }
 
     // MARK: Data for drawing
@@ -280,7 +315,8 @@ struct GalaxyView: View {
         return Camera(x: v.x, y: v.y, s: v.s, fit: f.fit)
     }
 
-    private func map(size: CGSize) -> some View {
+    /// `top` is how much of it the status bar covers.
+    private func map(size: CGSize, top: CGFloat) -> some View {
         let all = ratedIdx
         let rated = show == .unseen ? [] : all
         let watch = show == .seen ? [] : watchIdx
@@ -306,7 +342,7 @@ struct GalaxyView: View {
             Canvas { ctx, sz in
                 Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, seen: seen,
                           highlight: lit, show: show, names: names, posters: posters, focusHood: focusHood, selected: selected,
-                          bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
+                          top: top, bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
         .contentShape(Rectangle())
@@ -579,7 +615,7 @@ struct GalaxyView: View {
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], seen: Set<Int>, highlight: Set<Int>?, show: Show, names: Bool, posters: Bool,
-                     focusHood: Int?, selected: Int?, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
+                     focusHood: Int?, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -703,9 +739,10 @@ struct GalaxyView: View {
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches.
-        var boxes: [CGRect] = []
+        // None go under the profile button, top right.
+        var boxes: [CGRect] = [CGRect(x: size.width - 66, y: 0, width: 66, height: top + 54)]
         func fits(_ r: CGRect) -> Bool {
-            guard r.minX > 4, r.minY > 8, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
+            guard r.minX > 4, r.minY > top + 4, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }
             boxes.append(r)
             return true

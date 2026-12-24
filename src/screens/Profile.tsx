@@ -46,7 +46,7 @@ const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, {
  * verdict, would watch again, tags and genre, plus search and stats. The bookmark button beside the
  * filters swaps in your watchlist. The gear swaps the page for Settings.
  */
-export function Profile({ active, onSearch }: { active: boolean; onSearch: () => void }) {
+export function Profile({ active, onBack, onSearch }: { active: boolean; onBack: () => void; onSearch: () => void }) {
   const { data, ratings } = useStore();
   const nav = useNav();
   const name = useName().trim();
@@ -94,6 +94,11 @@ export function Profile({ active, onSearch }: { active: boolean; onSearch: () =>
   return (
     <Screen title="Profile" active={active} className="profile">
       <div className="profile-head">
+        <button className="icon-btn" aria-label="Back to the Galaxy"
+          onClick={() => {
+            setSettings(false);
+            onBack();
+          }}><ChevronLeft size={18} /></button>
         <span className={`avatar avatar-lg ${settings ? 'settings-avatar' : ''}`}>{settings ? <GearIcon size={24} /> : <UserIcon size={26} />}</span>
         <div>
           <h2>{settings ? 'Settings' : name ? `${name}’s notebook` : 'Your logbook'}</h2>

@@ -1,6 +1,13 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.13.0',
+    date: '2026-12-24',
+    items: [
+      'No more tabs: the Galaxy fills the whole screen, and your profile is a button in the top right',
+    ],
+  },
+  {
     version: '1.12.0',
     date: '2026-12-24',
     items: [

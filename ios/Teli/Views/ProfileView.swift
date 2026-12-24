@@ -52,27 +52,28 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    header
-                    if settings {
-                        SettingsView()
+        ScrollView {
+            VStack(spacing: 16) {
+                header
+                if settings {
+                    SettingsView()
+                } else {
+                    tools
+                    if stats {
+                        StatsView(rated: rated, saved: store.data.watchlist.filter { Catalog.shared[$0]?.type == tab }.map { store.data.saved[$0] ?? 0 }, noun: tab.noun)
                     } else {
-                        tools
-                        if stats {
-                            StatsView(rated: rated, saved: store.data.watchlist.filter { Catalog.shared[$0]?.type == tab }.map { store.data.saved[$0] ?? 0 }, noun: tab.noun)
-                        } else {
-                            logbook
-                        }
+                        logbook
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
             }
-            .background(Theme.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: HiddenTitles.self) { _ in HiddenTitlesView() }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.bg, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { gear }
         }
     }
 
@@ -88,20 +89,23 @@ struct ProfileView: View {
                 Text(settings ? "Teli \(Version.current)" : "Saved on this device").font(.system(size: 13)).foregroundStyle(Theme.text2)
             }
             Spacer()
-            // On, the gear becomes a lit close button so it's obvious Settings is open.
-            Button { withAnimation(.snappy) { settings.toggle() } } label: {
-                Image(systemName: settings ? "xmark" : "gearshape")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(settings ? AnyShapeStyle(Theme.glow) : AnyShapeStyle(Color.white.opacity(0.07))))
-                    .foregroundStyle(settings ? Theme.onGlow : .white)
-                    .shadow(color: settings ? Theme.accent.opacity(0.6) : .clear, radius: 12)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(settings ? "Close settings" : "Settings")
-            .accessibilityAddTraits(settings ? .isSelected : [])
         }
         .padding(.top, 8)
+    }
+
+    /// On, it becomes a lit close button so it's obvious Settings is open.
+    private var gear: some View {
+        Button { withAnimation(.snappy) { settings.toggle() } } label: {
+            Image(systemName: settings ? "xmark" : "gearshape")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(settings ? AnyShapeStyle(Theme.glow) : AnyShapeStyle(Color.white.opacity(0.07))))
+                .foregroundStyle(settings ? Theme.onGlow : .white)
+                .shadow(color: settings ? Theme.accent.opacity(0.6) : .clear, radius: 8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(settings ? "Close settings" : "Settings")
+        .accessibilityAddTraits(settings ? .isSelected : [])
     }
 
     private var tools: some View {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSheet } from './components/DetailSheet';
-import { PlanetIcon, UserIcon } from './components/Icons';
 import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
 import { pendingIds, useStore } from './lib/store';
@@ -8,15 +7,9 @@ import { NavCtx, type Nav } from './nav';
 import { Profile } from './screens/Profile';
 import { TasteMap } from './screens/TasteMap';
 
-type Tab = 'map' | 'profile';
-
-const TABS: { id: Tab; label: string; Icon: typeof PlanetIcon }[] = [
-  { id: 'map', label: 'Galaxy', Icon: PlanetIcon },
-  { id: 'profile', label: 'Profile', Icon: UserIcon },
-];
-
 export default function App() {
-  const [tab, setTab] = useState<Tab>('map');
+  // Your profile, opened over the Galaxy from its top right corner.
+  const [profile, setProfile] = useState(false);
   const [searchFocus, setSearchFocus] = useState(0);
 
   // Detail sheets form a stack so "More like this" can drill in and back out.
@@ -77,9 +70,9 @@ export default function App() {
   }, []);
   const closeRate = useCallback(() => setRateOpen(false), []);
 
-  // Search lives on the Galaxy: go there with the cursor in its search bar.
+  // Search lives on the Galaxy: go back there with the cursor in its search bar.
   const goSearch = () => {
-    setTab('map');
+    setProfile(false);
     setSearchFocus((n) => n + 1);
   };
 
@@ -88,17 +81,8 @@ export default function App() {
   return (
     <NavCtx.Provider value={nav}>
       <div className="app">
-        <TasteMap active={tab === 'map'} searchKey={searchFocus} />
-        <Profile active={tab === 'profile'} onSearch={goSearch} />
-
-        <nav className="tabbar">
-          {TABS.map(({ id, label, Icon }) => (
-            <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-current={tab === id}>
-              <Icon size={22} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        <TasteMap active={!profile} searchKey={searchFocus} onProfile={() => setProfile(true)} />
+        <Profile active={profile} onBack={() => setProfile(false)} onSearch={goSearch} />
       </div>
 
       <Sheet open={detailOpen} onClose={closeDetail} z={40} label="Title details">

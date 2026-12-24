@@ -17,14 +17,15 @@ struct TeliApp: App {
     }
 }
 
-/// App-wide navigation: which tab is showing, and the title being rated or looked at.
+/// App-wide navigation: pages opened over the Galaxy, and the title being rated or looked at.
 @Observable
 final class Router {
-    enum Tab: Hashable { case galaxy, profile }
+    enum Page: Hashable { case profile }
 
     struct Item: Identifiable, Hashable { let id: String }
 
-    var tab: Tab = .galaxy
+    /// Pages pushed over the Galaxy: your profile, and what it leads to.
+    var path = NavigationPath()
     /// The title whose rating sheet is open.
     var rating: Item?
     /// The title whose detail sheet is open.
@@ -50,14 +51,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        TabView(selection: $router.tab) {
-            GalaxyView()
-                .tabItem { Label("Galaxy", systemImage: "globe.americas") }
-                .tag(Router.Tab.galaxy)
-            ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
-                .tag(Router.Tab.profile)
-        }
+        GalaxyView()
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $router.rating) { item in
             RateView(id: item.id)
@@ -75,7 +69,7 @@ struct RootView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Capsule().fill(.ultraThinMaterial))
-                    .padding(.top, 8)
+                    .padding(.top, 56)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }

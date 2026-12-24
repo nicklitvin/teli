@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.13.0", date: "2026-12-24", items: [
+            "No more tabs: the Galaxy fills the whole screen, and your profile is a button in the top right",
+        ]),
         Note(version: "1.12.0", date: "2026-12-24", items: [
             "For You is part of the Galaxy now: swipe your picks and the map flies to each one",
             "Search, filters and zoom share one row at the bottom",

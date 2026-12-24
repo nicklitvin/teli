@@ -8,7 +8,7 @@ import { ChartIcon, FilterIcon, SearchIcon, XIcon } from './Icons';
 import { Poster, VerdictBadge } from './Poster';
 
 /**
- * A tab's scroll container. There's no top bar: content starts under the status bar.
+ * A page's scroll container. There's no top bar: content starts under the status bar.
  */
 export function Screen({ title, active, children, className = '', scrollRef, onScroll }: {
   /** Read out by screen readers only. */
@@ -244,7 +244,7 @@ export function Shelf({ children }: { children: ReactNode }) {
 
 /**
  * A centred dialog that asks before doing something (Cancel is focused first, Escape or tapping
- * outside cancels). Drawn over everything, tab bar included.
+ * outside cancels). Drawn over everything.
  */
 export function Confirm({ title, body, confirm, danger, onConfirm, onCancel }: {
   title: string;

@@ -11,7 +11,7 @@ import { useStore } from '../lib/store';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
-import { BookmarkIcon, ChevronDown, EyeSlashIcon, FilterIcon, PlanetIcon, PlusIcon, RefreshIcon, XIcon } from '../components/Icons';
+import { BookmarkIcon, ChevronDown, EyeSlashIcon, FilterIcon, PlanetIcon, PlusIcon, RefreshIcon, UserIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterGroups } from '../components/ReviewFilters';
 import { SkyMap, ZoomControl, type FlyTo, type Show, type Zoomer } from '../components/SkyMap';
@@ -109,7 +109,7 @@ type Focus = { kind: 'title'; i: number } | { kind: 'hood'; hood: Hood } | null;
  * also hold Discover, Uncharted (flies you somewhere you've barely been) and how the map is drawn.
  * Only titles and neighbourhoods whose names are showing can be tapped.
  */
-export function TasteMap({ active, searchKey }: { active: boolean; searchKey: number }) {
+export function TasteMap({ active, searchKey, onProfile }: { active: boolean; searchKey: number; onProfile: () => void }) {
   const { data, ratings, toggleWatchlist, toggleDismissed } = useStore();
   const nav = useNav();
   syncSky();
@@ -408,6 +408,8 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
       ) : (
         <p className="theater-empty">The map needs rebuilding: run <code>npm run map</code>.</p>
       )}
+
+      <button className="profile-btn" onClick={onProfile} aria-label="Profile"><UserIcon size={20} /></button>
 
       {filterOpen && (
         <div className="sky-panel filter-panel" role="dialog" aria-label="Filters">
