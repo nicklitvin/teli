@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.12.0", date: "2026-12-24", items: [
+            "For You is part of the Galaxy now: swipe your picks and the map flies to each one",
+            "Search, filters and zoom share one row at the bottom",
+            "Filters hold everything else: type, genres, Discover, Uncharted and fresh picks. They narrow your picks and searches as well as the map",
+        ]),
         Note(version: "1.11.0", date: "2026-12-23", items: [
             "Galaxy: search sits at the bottom, in thumb’s reach",
             "Swipe through search results and the map flies from one title to the next, or tap the arrows",

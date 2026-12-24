@@ -3,15 +3,15 @@ import type { Rating } from '../types';
 import { CATALOG, ORDER, imageSrc } from '../lib/catalog';
 import { flight, type Path, type View } from '../lib/flight';
 import { EXTENT, HOODS, sky, type Hood } from '../lib/skymap';
-import { MinusIcon, PlusIcon } from './Icons';
+import { ZoomIcon } from './Icons';
 
 /** Where to point the view: a spot and how much of the map around it to show. `key` makes a repeat request fly again. */
 export interface FlyTo { x: number; y: number; w: number; h: number; key: number }
 /**
  * Moves the map. `drag` zooms by a factor right away about the middle of what you can see, `step`
- * glides there; `scrub` puts the view `k` of the way along the flight from one title to another.
+ * glides there, `tap` zooms in or, once fully in, back out to the whole map; `scrub` puts the view `k` of the way along the flight from one title to another.
  */
-export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void; scrub(a: number, b: number, k: number): void }
+export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void; tap(): void; scrub(a: number, b: number, k: number): void }
 
 const VERDICT_COLOR = { good: '#2fd393', ok: '#f8b940', bad: '#fb6b8a', dnf: '#9aa0c8' };
 const LINK = 0.045; // constellation lines longer than this (in map units) aren't drawn
@@ -36,7 +36,8 @@ function thumb(i: number, onLoad: () => void): HTMLImageElement | null {
   thumbs.set(t.id, img);
   return null;
 }
-const CHASE_MS = 60; // how closely the view trails a swipe through search results; hides uneven scroll steps
+const CHASE_MS = 60; // how closely the view trails a swipe through the cards; hides uneven scroll steps
+const CATCH_UP_MS = 240; // and when the swipe starts with the view somewhere else, so it doesn't lurch
 const TITLE_SPAN = 0.03; // how much of the map to show around a title flown to
 const FADE_MS = 260; // how long a new name takes to fade in
 
@@ -118,7 +119,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   onHood?: (h: Hood) => void;
   /** The neighbourhood whose card is open, drawn brighter. */
   focusHood?: number | null;
-  /** Search results, marked on the map. */
+  /** Titles with a card in the row (your picks or search results), marked on the map. */
   pins?: number[] | null;
   /** Filled in with ways to move the map, for the zoom control and search. */
   zoom?: RefObject<Zoomer | null>;
@@ -130,6 +131,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   const anim = useRef(0);
   /** Where a swipe through search results wants the view; it trails just behind. */
   const goal = useRef<View | null>(null);
+  const lag = useRef(CHASE_MS);
   /** The hop being swiped through, drawn as a trail between the two titles. */
   const hop = useRef<{ a: number; b: number; k: number } | null>(null);
   const route = useRef<{ key: string; path: Path } | null>(null);
@@ -286,7 +288,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     }
     ctx.globalAlpha = 1;
 
-    // Search results, and the trail of the hop between two of them.
+    // Titles in the row of cards, and the trail of the hop between two of them.
     if (pins) {
       for (const i of pins) {
         const x = sx(sky.x[i]);
@@ -334,10 +336,10 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     }
 
     // Labels in screen space, skipping any that would overlap one already placed. Each sits on a
-    // dark pill or halo so it reads over bright patches. None go under the zoom control.
-    const boxes: [number, number, number, number][] = [[c.w - 72, c.h - Math.max(bottom, c.under) - 140, 72, 140]];
+    // dark pill or halo so it reads over bright patches.
+    const boxes: Box[] = [];
     const fits = (x: number, y: number, w: number, h: number) => {
-      if (x < 4 || y < 64 || x + w > c.w - 4 || y + h > c.h - 4 - Math.max(bottom, c.under)) return false;
+      if (x < 4 || y < 44 || x + w > c.w - 4 || y + h > c.h - 4 - Math.max(bottom, c.under)) return false;
       if (boxes.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + h > by)) return false;
       boxes.push([x, y, w, h]);
       return true;
@@ -574,7 +576,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const c = cam.current;
     const g = goal.current;
     if (!g) return;
-    const e = 1 - Math.exp(-Math.max(1, now - last) / CHASE_MS);
+    const e = 1 - Math.exp(-Math.max(1, now - last) / lag.current);
+    lag.current = Math.max(CHASE_MS, lag.current * 0.97);
     c.x += (g.x - c.x) * e;
     c.y += (g.y - c.y) * e;
     c.s *= (g.s / c.s) ** e;
@@ -699,6 +702,12 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         const in01 = (v: number) => Math.max(0, Math.min(1, v));
         glide({ x: in01(wx - (m.x - c.w / 2) / s), y: in01(wy - (m.y - c.h / 2) / s), s }, 320);
       },
+      tap() {
+        const c = cam.current;
+        if (!c.fit) return;
+        if (c.s < c.fit * 100) return this.step(2);
+        glide({ x: EXTENT.x, y: EXTENT.y, s: c.fit });
+      },
       scrub(a, b, k) {
         const c = cam.current;
         if (!c.fit) return;
@@ -711,8 +720,12 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         const key = [a, b, c.w, c.h, c.fit, state.current.bottom].join();
         if (route.current?.key !== key) route.current = { key, path: flight(viewOfTitle(a), viewOfTitle(b), c.w) };
         const chasing = goal.current !== null;
-        if (!chasing) cancelAnimationFrame(anim.current);
         goal.current = route.current.path.at(k);
+        if (!chasing) {
+          cancelAnimationFrame(anim.current);
+          const off = Math.hypot(goal.current.x - c.x, goal.current.y - c.y) * c.s + Math.abs(Math.log(goal.current.s / c.s)) * 200;
+          lag.current = off > 60 ? CATCH_UP_MS : CHASE_MS;
+        }
         hop.current = { a, b, k };
         stir();
         if (!chasing) anim.current = requestAnimationFrame(chase(performance.now()));
@@ -741,30 +754,31 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 }
 
 /**
- * Zoom without pinching: tap + or −, or press anywhere on it and drag up to zoom in, down to zoom out.
+ * Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map), or
+ * press and drag up to zoom in, down to zoom out.
  */
 export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
   const drag = useRef<{ id: number; from: number; y: number; moved: boolean } | null>(null);
-  // A drag that started on + or − shouldn't also count as a tap on it.
+  // A drag shouldn't also count as a tap.
   const dragged = useRef(false);
   const [on, setOn] = useState(false);
-  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
     drag.current = { id: e.pointerId, from: e.clientY, y: e.clientY, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const move = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved) {
       if (Math.abs(e.clientY - d.from) < 5) return;
       d.moved = dragged.current = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
       setOn(true);
     }
     zoom.current?.drag(Math.exp(-(e.clientY - d.y) / 110));
     d.y = e.clientY;
   };
-  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const up = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
@@ -773,16 +787,16 @@ export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
       zoom.current?.done();
     }
   };
-  const step = (f: number) => { if (!dragged.current) zoom.current?.step(f); };
   return (
-    <div className={`zoom-ctl ${on ? 'on' : ''}`} role="group" aria-label="Zoom" title="Tap to zoom, or drag up and down"
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <button onClick={() => step(1.8)} aria-label="Zoom in"><PlusIcon size={18} strokeWidth={2.4} /></button>
-      <i aria-hidden="true" />
-      <button onClick={() => step(1 / 1.8)} aria-label="Zoom out"><MinusIcon size={18} strokeWidth={2.4} /></button>
-    </div>
+    <button className={`dock-btn zoom-ctl ${on ? 'on' : ''}`} aria-label="Zoom" title="Tap to zoom in, or drag up and down"
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      onClick={() => { if (!dragged.current) zoom.current?.tap(); }}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        zoom.current?.step(e.key === 'ArrowUp' ? 1.8 : 1 / 1.8);
+      }}>
+      <ZoomIcon size={20} strokeWidth={2.2} />
+    </button>
   );
 }
-
-/** Zooms the map back out to the whole sky. */
-export const WHOLE_SKY = { x: 0.5, y: 0.5, w: 1, h: 1 };

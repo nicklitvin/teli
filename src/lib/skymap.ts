@@ -90,13 +90,3 @@ export function syncSky() {
   for (let i = sky.n; i < n; i++) [sky.x[i], sky.y[i], sky.c[i]] = place(CATALOG[i]);
   sky.n = n;
 }
-
-/** The middle and extent of a set of titles (ignoring the farthest tenth), for flying the view to them. */
-export function frame(ids: number[]): { x: number; y: number; w: number; h: number } | null {
-  if (!ids.length) return null;
-  const xs = ids.map((i) => sky.x[i]).sort((a, b) => a - b);
-  const ys = ids.map((i) => sky.y[i]).sort((a, b) => a - b);
-  const lo = Math.floor(ids.length * 0.05);
-  const hi = Math.max(lo, Math.ceil(ids.length * 0.95) - 1);
-  return { x: xs[ids.length >> 1], y: ys[ids.length >> 1], w: xs[hi] - xs[lo], h: ys[hi] - ys[lo] };
-}

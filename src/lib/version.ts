@@ -1,6 +1,16 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.12.0',
+    date: '2026-12-24',
+    items: [
+      'For You is part of the Galaxy now: swipe your picks and the map flies to each one',
+      'Search, filters and zoom share one row at the bottom',
+      'Filters hold everything else: type, genres, Discover, Uncharted and fresh picks. They narrow your picks and searches as well as the map',
+      'Zoom is one button: tap to zoom in, or drag it up and down',
+    ],
+  },
+  {
     version: '1.11.0',
     date: '2026-12-23',
     items: [

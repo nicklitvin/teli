@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSheet } from './components/DetailSheet';
-import { PlanetIcon, RocketIcon, UserIcon } from './components/Icons';
+import { PlanetIcon, UserIcon } from './components/Icons';
 import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
 import { pendingIds, useStore } from './lib/store';
 import { NavCtx, type Nav } from './nav';
-import { ForYou } from './screens/ForYou';
 import { Profile } from './screens/Profile';
 import { TasteMap } from './screens/TasteMap';
 
-type Tab = 'foryou' | 'map' | 'profile';
+type Tab = 'map' | 'profile';
 
 const TABS: { id: Tab; label: string; Icon: typeof PlanetIcon }[] = [
-  { id: 'foryou', label: 'For You', Icon: RocketIcon },
   { id: 'map', label: 'Galaxy', Icon: PlanetIcon },
   { id: 'profile', label: 'Profile', Icon: UserIcon },
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('foryou');
+  const [tab, setTab] = useState<Tab>('map');
   const [searchFocus, setSearchFocus] = useState(0);
 
   // Detail sheets form a stack so "More like this" can drill in and back out.
@@ -90,7 +88,6 @@ export default function App() {
   return (
     <NavCtx.Provider value={nav}>
       <div className="app">
-        <ForYou active={tab === 'foryou'} onSearch={goSearch} />
         <TasteMap active={tab === 'map'} searchKey={searchFocus} />
         <Profile active={tab === 'profile'} onSearch={goSearch} />
 

@@ -1,25 +1,32 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Title, Verdict } from '../types';
+import { createPortal } from 'react-dom';
+import type { MediaType, Title, Verdict } from '../types';
 import { BY_ID, CATALOG, ORDER, metaLine } from '../lib/catalog';
 import { NO_FILTER, VERDICTS, countVerdicts, filtering, passes, verdictSummary, type ReviewFilter } from '../lib/rating';
-import { recommend } from '../lib/recommend';
-import { HAS_MAP, HOODS, frame, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
+import { useDeal, type Mode } from '../lib/deal';
+import { recommend, type Rec } from '../lib/recommend';
+import { search } from '../lib/search';
+import { HAS_MAP, HOODS, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
 import { useStore } from '../lib/store';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
-import { BookmarkIcon, ChevronDown, FilterIcon, PlanetIcon, RefreshIcon, XIcon } from '../components/Icons';
+import { AddTitle } from '../components/AddTitle';
+import { BookmarkIcon, ChevronDown, EyeSlashIcon, FilterIcon, PlanetIcon, PlusIcon, RefreshIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
-import { ReviewFilterChips, ReviewFilterGroups } from '../components/ReviewFilters';
-import { SkyMap, WHOLE_SKY, ZoomControl, type FlyTo, type Show, type Zoomer } from '../components/SkyMap';
-import { SkySearch, type SearchHandle } from '../components/SkySearch';
+import { ReviewFilterGroups } from '../components/ReviewFilters';
+import { SkyMap, ZoomControl, type FlyTo, type Show, type Zoomer } from '../components/SkyMap';
+import { Sheet } from '../components/Sheet';
+import { SkyDock, type DockHandle } from '../components/SkyDock';
 import { Screen, Segmented } from '../components/ui';
 
+const MAX_CARDS = 80;
+const MODES: { value: Mode; label: string }[] = [{ value: 'picks', label: 'For you' }, { value: 'discover', label: 'Discover' }];
+const TYPES: { value: MediaType; label: string }[] = [{ value: 'movie', label: 'Movies' }, { value: 'tv', label: 'Shows' }];
 const SHOWS: { value: Show; label: string }[] = [
   { value: 'all', label: 'Both' },
   { value: 'seen', label: 'Seen' },
   { value: 'unseen', label: 'Not seen' },
 ];
-const SHOW_CHIP: Record<Show, string> = { all: '', seen: 'Seen only', unseen: 'Not seen only' };
 
 /** How you like the map drawn, remembered on this device. */
 function usePref<T extends string>(key: string, initial: T, ok: readonly T[]) {
@@ -95,31 +102,33 @@ function VerdictMix({ n }: { n: Record<Verdict, number> }) {
 type Focus = { kind: 'title'; i: number } | { kind: 'hood'; hood: Hood } | null;
 
 /**
- * The galaxy: every title in the library on one map, similar ones together, your ratings lit up
- * as constellations. Filters show what you've seen, haven't, or both; highlight genres, decades,
- * themes and creators on the map itself (several at once, from any sections); narrow which of your
- * ratings show; and turn names or posters off. The filter panel says how many titles that leaves. Only named titles and neighbourhoods can be tapped. Uncharted flies you to
- * a part of the map you haven't explored that it thinks you'd like. Search sits at the bottom:
- * swipe through its results and the map flies from one to the next.
+ * The galaxy, Teli's home: every title in the library on one map, similar ones together, your
+ * ratings lit up as constellations. Your picks sit in a row of cards at the bottom; swipe them and
+ * the map flies from one to the next. Under them, one row: search (whose results take the picks'
+ * place), filters and zoom. The filters narrow the cards and light up what matches on the map; they
+ * also hold Discover, Uncharted (flies you somewhere you've barely been) and how the map is drawn.
+ * Only titles and neighbourhoods whose names are showing can be tapped.
  */
 export function TasteMap({ active, searchKey }: { active: boolean; searchKey: number }) {
-  const { data, ratings, toggleWatchlist } = useStore();
+  const { data, ratings, toggleWatchlist, toggleDismissed } = useStore();
   const nav = useNav();
   syncSky();
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
+  const [type, setType] = useState<MediaType | null>(null);
   const [show, setShow] = useState<Show>('all');
   const [rf, setRf] = useState<ReviewFilter>(NO_FILTER);
   const [filterOpen, setFilterOpen] = useState(false);
-  // Filter sections start folded so the panel stays short; one with picks says how many.
-  const [unfolded, setUnfolded] = useState<Dimension[]>([]);
+  // Filter sections but genres start folded so the panel stays short; one with picks says how many.
+  const [unfolded, setUnfolded] = useState<Dimension[]>(['genres']);
   const [focus, setFocus] = useState<Focus>(null);
   const [fly, setFly] = useState<FlyTo | null>(null);
   const zoomer = useRef<Zoomer | null>(null);
   const lastHood = useRef<number | null>(null);
-  const finder = useRef<SearchHandle>(null);
-  /** The search results on the map, and the one whose card is in the middle. */
-  const [pins, setPins] = useState<number[]>([]);
+  const finder = useRef<DockHandle>(null);
+  /** The title whose card is in the middle of the row. */
   const [hit, setHit] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
   const keyboard = useKeyboard(active);
   const [names, setNames] = usePref<'on' | 'off'>('teli:sky-names', 'on', ['on', 'off']);
   const [posters, setPosters] = usePref<'on' | 'off'>('teli:sky-posters', 'off', ['on', 'off']);
@@ -158,26 +167,59 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
   const watch = useMemo(() => new Set(data.watchlist), [data.watchlist]);
   const dismissed = useMemo(() => new Set(data.dismissed), [data.dismissed]);
   const recs = useMemo(() => recommend(ratings, dismissed), [ratings, dismissed]);
+  const deal = useDeal(data, ratings, recs);
 
   // The highlighted titles, by their place on the map.
   const picked = pickList(picks);
+  const looking = picked.length > 0 || !!type;
+  const narrowed = filtering(rf) && show !== 'unseen';
+  const filterCount = picked.length + (type ? 1 : 0) + (show !== 'all' ? 1 : 0) + (narrowed ? rf.verdicts.length + (rf.again ? 1 : 0) : 0);
+  const filtered = filterCount > 0;
   const highlight = useMemo(() => {
-    if (!pickList(picks).length) return null;
+    if (!pickList(picks).length && !type) return null;
     const s = new Set<number>();
-    for (let i = 0; i < sky.n; i++) if (matches(picks, CATALOG[i])) s.add(i);
+    for (let i = 0; i < sky.n; i++) if ((!type || CATALOG[i].type === type) && matches(picks, CATALOG[i])) s.add(i);
     return s;
-  }, [picks]);
+  }, [picks, type]);
 
-  /** Adds or removes a pick, and flies to wherever the highlighted titles now are. */
+  /** Adds or removes a pick. */
   const togglePick = (dim: Dimension, k: string) => {
-    const next = { ...picks, [dim]: picks[dim].includes(k) ? picks[dim].filter((x) => x !== k) : [...picks[dim], k] };
-    setPicks(next);
+    setPicks({ ...picks, [dim]: picks[dim].includes(k) ? picks[dim].filter((x) => x !== k) : [...picks[dim], k] });
     setFocus(null);
-    if (!pickList(next).length) return;
-    const ids: number[] = [];
-    for (let i = 0; i < sky.n; i++) if (matches(next, CATALOG[i]) && (show === 'all' || seen.has(i) === (show === 'seen'))) ids.push(i);
-    if (ids.length) goTo(frame(ids));
   };
+
+  // The row of cards: what you searched for; your ratings, when only they're showing; or your
+  // picks. The filters narrow all of them, and with few picks left, the best known that match follow.
+  const { feed } = deal;
+  const typed = query.trim();
+  const items = useMemo<Rec[]>(() => {
+    const fits = (t: Title) => (!type || t.type === type) && matches(picks, t);
+    const mine = (t: Title) => {
+      const r = ratings.get(t.id);
+      return r ? show !== 'unseen' && passes(r, rf) : show !== 'seen' && !narrowed;
+    };
+    const asRec = (title: Title): Rec => ({ title, score: 0 });
+    if (typed) {
+      const found = search(typed, { type: type ?? undefined }, filtered ? CATALOG.length : MAX_CARDS);
+      return (filtered ? found.filter((t) => fits(t) && mine(t)) : found).slice(0, MAX_CARDS).map(asRec);
+    }
+    if (show === 'seen' || narrowed) {
+      return [...ratings.values()].filter((r) => passes(r, rf)).sort((a, b) => b.at - a.at)
+        .map((r) => BY_ID.get(r.id)!).filter((t) => t && fits(t)).slice(0, MAX_CARDS).map(asRec);
+    }
+    const out = feed.filter((r) => fits(r.title)).slice(0, MAX_CARDS);
+    if (looking) {
+      const have = new Set(out.map((r) => r.title.id));
+      for (const t of CATALOG) {
+        if (out.length >= MAX_CARDS) break;
+        if (fits(t) && !have.has(t.id) && !ratings.has(t.id) && !dismissed.has(t.id) && !watch.has(t.id)) out.push(asRec(t));
+      }
+    }
+    return out;
+    // Titles you add join the catalog, so search again when one is added.
+  }, [typed, type, picks, show, rf, ratings, feed, dismissed, watch, data.custom.length]);
+  const pins = useMemo(() => items.map((r) => ORDER.get(r.title.id)!), [items]);
+  const dealKey = JSON.stringify([typed, type, picks, show, rf, typed ? '' : deal.key]);
 
   // Somewhere new: a neighbourhood you've barely rated in, weighted by how many of your
   // recommendations live there. With nothing rated yet, the bigger neighbourhoods.
@@ -206,7 +248,8 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
 
   /** Opens a neighbourhood's card and flies to its biggest patch, close enough in to read titles. */
   const openHood = (hood: Hood) => {
-    finder.current?.close();
+    setQuery('');
+    setFilterOpen(false);
     setFocus({ kind: 'hood', hood });
     const p = hood.parts[0];
     const span = Math.min(0.12, Math.max(0.03, p.r * 2.2));
@@ -225,11 +268,10 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
     return out;
   };
 
-  const narrowed = filtering(rf) && show !== 'unseen';
-  const anyFilter = narrowed || picked.length > 0 || show !== 'all';
   const clearAll = () => {
     setRf(NO_FILTER);
     setPicks(NO_PICKS);
+    setType(null);
     setShow('all');
   };
   // How many titles the map shows with these filters: yours that pass the rating filters, the rest
@@ -246,39 +288,70 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
   }, [filterOpen, shownRatings, highlight, seen, show]);
 
   // The card: a tapped title wins, then a neighbourhood. Highlighting only changes the map.
-  /** A title's card: from a tap on the map (which can be closed) or in the search results. */
-  const titleCard = (t: Title, onClose?: () => void) => {
+  /** A title's card: in the row, or (with a way to close it) from a tap on the map. */
+  const titleCard = ({ title: t, because, frontier, close }: Rec, onClose?: () => void) => {
     const r = ratings.get(t.id);
     const saved = watch.has(t.id);
     const hood = hoodOf(ORDER.get(t.id)!);
+    // In your picks, saving or hiding a card takes it out of the row, so say so and offer a way back.
+    const inPicks = !typed && !onClose;
+    const why = frontier?.length ? `New to you: ${frontier.join(', ')}${close ? ', but close to things you love' : ''}`
+      : because ? `Because you liked ${because.title}`
+        : inPicks && deal.starting ? 'Seen it? Rate it to get your first picks' : null;
     return (
       <div className="sky-card title-card" key={t.id}>
-        <button className="sky-card-main" onClick={() => nav.openDetail(t.id)}>
-          <Poster t={t} size="sm" />
-          <span className="sky-card-text">
+        <button className="sky-card-main" onClick={() => nav.openDetail(t.id)} aria-label={`${t.title}: details`}>
+          <Poster t={t} size="md" />
+        </button>
+        <div className="title-card-side">
+          <button className="sky-card-text" onClick={() => nav.openDetail(t.id)}>
             <strong>{t.title}</strong>
             <small>{metaLine(t)}</small>
-            {hood && <small className="sky-hood" style={{ ['--c' as string]: hood.color }}><i />{hood.label}</small>}
-          </span>
-        </button>
-        <div className="sky-card-actions">
-          {r ? <VerdictBadge rating={r} size="md" /> : (
-            <>
-              <button className={`icon-btn glass ${saved ? 'on' : ''}`} onClick={() => toggleWatchlist(t.id)}
-                aria-label={saved ? 'Remove from watchlist' : 'Save to watchlist'} aria-pressed={saved}>
-                <BookmarkIcon size={16} filled={saved} />
-              </button>
-              <button className="rate-btn" onClick={() => nav.openRate(t.id)}>Rate</button>
-            </>
-          )}
-          {onClose && <button className="icon-btn ghost" onClick={onClose} aria-label="Close"><XIcon size={14} /></button>}
+            {why ? <small className="sky-why">{why}</small>
+              : hood && <small className="sky-hood" style={{ ['--c' as string]: hood.color }}><i />{hood.label}</small>}
+          </button>
+          <div className="sky-card-actions">
+            {r ? <VerdictBadge rating={r} size="md" /> : (
+              <>
+                <button className="rate-btn" onClick={() => nav.openRate(t.id)}>Rate</button>
+                <button className={`icon-btn glass ${saved ? 'on' : ''}`} aria-label={saved ? 'Remove from watchlist' : 'Save to watchlist'} aria-pressed={saved}
+                  onClick={() => {
+                    toggleWatchlist(t.id);
+                    if (inPicks && !saved) nav.notify(`Saved ${t.title} to your watchlist`, () => toggleWatchlist(t.id));
+                  }}>
+                  <BookmarkIcon size={16} filled={saved} />
+                </button>
+                {inPicks && (
+                  <button className="icon-btn glass" aria-label="Not interested"
+                    onClick={() => {
+                      toggleDismissed(t.id);
+                      nav.notify(`Hid ${t.title}`, () => toggleDismissed(t.id));
+                    }}>
+                    <EyeSlashIcon size={16} />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
+        {onClose && <button className="icon-btn ghost card-close" onClick={onClose} aria-label="Close"><XIcon size={14} /></button>}
       </div>
     );
   };
+  // After the last card: add what you searched for, or start over.
+  const end = typed ? (
+    <button className="deck-add" onClick={() => setAdding(true)}>
+      <PlusIcon size={16} />
+      <span>{items.length ? 'Can’t find it?' : 'No matches.'} <b>Add “{typed}”</b></span>
+    </button>
+  ) : !items.length && filtered ? (
+    <button className="deck-add" onClick={clearAll}><span>Nothing matches. <b>Clear filters</b></span></button>
+  ) : (
+    <button className="deck-add" onClick={() => deal.fresh()}><RefreshIcon size={16} /><b>Fresh picks</b></button>
+  );
   let card = null;
   if (focus?.kind === 'title') {
-    card = titleCard(CATALOG[focus.i], () => setFocus(null));
+    card = titleCard({ title: CATALOG[focus.i], score: 0 }, () => setFocus(null));
   } else if (focus?.kind === 'hood') {
     const hood = focus.hood;
     const inGroup = (_: Title, i: number | undefined) => i !== undefined && i < sky.n && sky.c[i] === hood.id;
@@ -313,8 +386,13 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
   return (
     <Screen title="Galaxy" active={active} className="sky">
       {HAS_MAP ? (
-        <div className="sky-stage" onPointerDownCapture={() => {
+        <div className="sky-stage" onPointerDownCapture={(e) => {
           touched.current = performance.now();
+          // The first tap only puts the filters away; a flight they started carries on.
+          if (filterOpen) {
+            e.stopPropagation();
+            return setFilterOpen(false);
+          }
           finder.current?.blur();
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
@@ -322,7 +400,7 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
           show={show} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
           onHood={(h) => setFocus({ kind: 'hood', hood: h })} zoom={zoomer}
           onPick={(i) => {
-            // A search result comes up in the row of results; anything else gets its own card.
+            // A title in the row comes up there; anything else gets its own card.
             if (i !== null && finder.current?.show(i)) return;
             setFocus(i === null ? (focus?.kind === 'hood' ? focus : null) : { kind: 'title', i });
           }} />
@@ -331,42 +409,32 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
         <p className="theater-empty">The map needs rebuilding: run <code>npm run map</code>.</p>
       )}
 
-      <div className="sky-top">
-        <button className="sky-btn" onClick={uncharted}>
-          <PlanetIcon size={16} /> Uncharted
-        </button>
-        <span className="sky-spacer" />
-        <button className="icon-btn tool glass" onClick={() => { goTo(WHOLE_SKY); setFocus(null); }} aria-label="Show the whole map">
-          <RefreshIcon size={16} />
-        </button>
-        <button className={`icon-btn tool glass ${filterOpen || anyFilter ? 'on' : ''}`} onClick={() => { finder.current?.close(); setFilterOpen((v) => !v); }}
-          aria-expanded={filterOpen} aria-label="Filters">
-          <FilterIcon size={17} />
-        </button>
-      </div>
-
-      {filterOpen ? (
-        <div className="sky-panel filter-panel">
+      {filterOpen && (
+        <div className="sky-panel filter-panel" role="dialog" aria-label="Filters">
           <div className="filter-head">
-            <p className="filter-title">Map filters</p>
-            {anyFilter && <button className="filter-clear" onClick={clearAll}>Clear all</button>}
+            <p className="filter-title">Filters</p>
+            {filtered && <button className="filter-clear" onClick={clearAll}>Clear all</button>}
           </div>
           <p className="filter-count" aria-live="polite">
             <b>{shownCount.toLocaleString()}</b> {shownCount === sky.n ? 'titles: everything' : `of ${sky.n.toLocaleString()} titles shown`}
           </p>
-          <div className="filter-group" role="group" aria-label="Show">
-            <p className="filter-label">Show</p>
-            <Segmented<Show> value={show} options={SHOWS} onChange={(v) => { setShow(v); setFocus(null); }} />
+          <div className="filter-group" role="group" aria-label="Picks">
+            <p className="filter-label">Picks</p>
+            <Segmented<Mode> value={deal.mode} options={MODES} onChange={(m) => { if (m !== deal.mode) deal.fresh(m); setFocus(null); }} />
             <div className="look-row">
-              <button className={`chip toggle ${names === 'on' ? 'on' : ''}`} onClick={() => setNames(names === 'on' ? 'off' : 'on')}
-                aria-pressed={names === 'on'}>Names</button>
-              <button className={`chip toggle ${posters === 'on' && names === 'on' ? 'on' : ''}`} disabled={names === 'off'}
-                onClick={() => setPosters(posters === 'on' ? 'off' : 'on')} aria-pressed={posters === 'on' && names === 'on'}>Posters</button>
+              <button className="chip toggle any" onClick={uncharted}><PlanetIcon size={14} /> Uncharted</button>
+              <button className="chip toggle any" onClick={() => { deal.fresh(); setFilterOpen(false); }}><RefreshIcon size={14} /> Fresh picks</button>
             </div>
-            <p className="filter-hint">
-              {show === 'seen' ? 'Only titles you\u2019ve rated.' : show === 'unseen' ? 'Only titles you haven\u2019t rated yet.' : 'Every title, with yours lit up.'}
-              {names === 'off' ? ' Names are off: tap your own stars.' : posters === 'on' ? ' Posters beside names, so fewer fit.' : ''}
-            </p>
+            <p className="filter-hint">{deal.mode === 'discover' ? 'Well-known titles from genres and themes new to you.' : 'Chosen from what you’ve rated.'} Uncharted flies you somewhere you’ve barely been.</p>
+          </div>
+          <div className="filter-group" role="group" aria-label="Type">
+            <p className="filter-label">Type</p>
+            <div className="genre-wrap">
+              {TYPES.map((o) => (
+                <button key={o.value} className={`chip toggle any ${type === o.value ? 'on' : ''}`} aria-pressed={type === o.value}
+                  onClick={() => { setType(type === o.value ? null : o.value); setFocus(null); }}>{o.label}</button>
+              ))}
+            </div>
           </div>
           {DIMS.map(({ value, label }) => {
             const open = unfolded.includes(value);
@@ -375,7 +443,7 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
               <div key={value} className="filter-group" role="group" aria-label={label}>
                 <button className={`filter-label filter-fold ${open ? 'open' : ''}`} aria-expanded={open}
                   onClick={() => setUnfolded(open ? unfolded.filter((d) => d !== value) : [...unfolded, value])}>
-                  <span>{label}{n > 1 && open ? ' \u00b7 any of these' : ''}</span>
+                  <span>{label}{n > 1 && open ? ' · any of these' : ''}</span>
                   {n > 0 && <b className="fold-count">{n}</b>}
                   <ChevronDown size={16} />
                 </button>
@@ -390,40 +458,66 @@ export function TasteMap({ active, searchKey }: { active: boolean; searchKey: nu
               </div>
             );
           })}
-          {new Set(picked.map((p) => p.dim)).size > 1 && <p className="filter-hint">Highlighting titles that match every section you picked from.</p>}
+          {new Set(picked.map((p) => p.dim)).size > 1 && <p className="filter-hint">Showing titles that match every section you picked from.</p>}
+          <div className="filter-group" role="group" aria-label="Show">
+            <p className="filter-label">Show</p>
+            <Segmented<Show> value={show} options={SHOWS} onChange={(v) => { setShow(v); setFocus(null); }} />
+          </div>
           {show !== 'unseen' && <ReviewFilterGroups value={rf} onChange={setRf} />}
-        </div>
-      ) : anyFilter && (
-        <div className="sky-chips genre-wrap">
-          {show !== 'all' && (
-            <button className="chip removable" style={{ ['--c' as string]: 'var(--accent-2)' }} onClick={() => setShow('all')} aria-label={`Stop showing ${SHOW_CHIP[show].toLowerCase()}`}>
-              {SHOW_CHIP[show]} <XIcon size={12} strokeWidth={3} />
-            </button>
-          )}
-          {picked.map(({ dim, k }) => (
-            <button key={`${dim}:${k}`} className="chip removable" onClick={() => togglePick(dim, k)} aria-label={`Stop highlighting ${k}`}>
-              {k} <XIcon size={12} strokeWidth={3} />
-            </button>
-          ))}
-          {show !== 'unseen' && <ReviewFilterChips value={rf} onChange={setRf} />}
+          <div className="filter-group" role="group" aria-label="On the map">
+            <p className="filter-label">On the map</p>
+            <div className="genre-wrap">
+              <button className={`chip toggle any ${names === 'on' ? 'on' : ''}`} onClick={() => setNames(names === 'on' ? 'off' : 'on')}
+                aria-pressed={names === 'on'}>Names</button>
+              <button className={`chip toggle any ${posters === 'on' && names === 'on' ? 'on' : ''}`} disabled={names === 'off'}
+                onClick={() => setPosters(posters === 'on' ? 'off' : 'on')} aria-pressed={posters === 'on' && names === 'on'}>Posters</button>
+            </div>
+          </div>
         </div>
       )}
 
       <div className="sky-bottom" style={keyboard ? { bottom: keyboard + 8 } : undefined}>
-        {HAS_MAP && !keyboard && <ZoomControl zoom={zoomer} />}
         <div className="sky-dock" ref={dock}>
           {card}
-          <SkySearch ref={finder} active={active} focusKey={searchKey} covered={!!focus} card={(t) => titleCard(t)} onResults={setPins}
-            onLand={(i, jump) => {
-              setHit(i);
-              if (i === null) return;
+          <SkyDock ref={finder} active={active} focusKey={searchKey} covered={!!focus} query={query} items={items} dealKey={dealKey}
+            card={(r) => titleCard(r)} end={end}
+            onQuery={(q) => {
+              setQuery(q);
               setFocus(null);
               setFilterOpen(false);
-              if (jump) goToTitle(i);
             }}
-            onScrub={(a, b, k) => zoomer.current?.scrub(a, b, k)} />
+            onLand={(k, jump) => {
+              setHit(k === null ? null : pins[k]);
+              if (k === null) return;
+              if (!typed) deal.reached(items.slice(0, k + 1).map((r) => r.title.id));
+              if (!jump) return;
+              setFocus(null);
+              goToTitle(pins[k]);
+            }}
+            onScrub={(a, b, k) => zoomer.current?.scrub(a, b, k)}
+            tools={(
+              <>
+                <button className={`dock-btn ${filterOpen || filtered ? 'on' : ''}`} onClick={() => setFilterOpen((v) => !v)}
+                  aria-expanded={filterOpen} aria-label={filterCount ? `Filters, ${filterCount} on` : 'Filters'}>
+                  <FilterIcon size={19} />
+                  {filterCount > 0 && <b>{filterCount}</b>}
+                </button>
+                {HAS_MAP && <ZoomControl zoom={zoomer} />}
+              </>
+            )} />
         </div>
       </div>
+      {createPortal(
+        <Sheet open={adding} onClose={() => setAdding(false)} z={55} label="Add a title">
+          {adding && (
+            <AddTitle initial={typed} type={type ?? undefined} onClose={() => setAdding(false)}
+              onDone={(id, added) => {
+                setAdding(false);
+                if (added) nav.notify('Added to Teli');
+                nav.openDetail(id);
+              }} />
+          )}
+        </Sheet>, document.body)}
     </Screen>
   );
 }

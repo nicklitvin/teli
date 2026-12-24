@@ -20,22 +20,16 @@ export const SparklesIcon = (p: P) => (
 export const SearchIcon = (p: P) => (
   <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></Svg>
 );
-export const ListIcon = (p: P) => (
-  <Svg {...p}>
-    <path d="M9 6h11M9 12h11M9 18h11" />
-    <circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" />
-    <circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
-    <circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
-  </Svg>
-);
+
 export const PlusIcon = (p: P) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>;
-export const MinusIcon = (p: P) => <Svg {...p}><path d="M5 12h14" /></Svg>;
+/** Plus over minus: zoom in or out. */
+export const ZoomIcon = (p: P) => <Svg {...p}><path d="M12 3.5v9M7.5 8h9M7.5 18.5h9" /></Svg>;
 export const CheckIcon = (p: P) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
 export const XIcon = (p: P) => <Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const ChevronLeft = (p: P) => <Svg {...p}><path d="M15 5l-7 7 7 7" /></Svg>;
 export const ChevronRight = (p: P) => <Svg {...p}><path d="M9 5l7 7-7 7" /></Svg>;
 export const ChevronDown = (p: P) => <Svg {...p}><path d="M5 9l7 7 7-7" /></Svg>;
-export const UndoIcon = (p: P) => <Svg {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></Svg>;
+
 export const BookmarkIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
   <Svg {...p}><path d="M6 4h12v17l-6-4-6 4z" fill={filled ? 'currentColor' : 'none'} /></Svg>
 );
@@ -66,38 +60,20 @@ export const MehIcon = (p: P) => (
 export const PauseIcon = (p: P) => (
   <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></Svg>
 );
-export const MapIcon = (p: P) => (
-  <Svg {...p}>
-    <path d="M7.5 7.5l3 8M9 6h6.5M16.5 8l-2.5 7.5" />
-    <circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6.5" r="2" /><circle cx="12" cy="18" r="3" />
-  </Svg>
-);
+
 export const UserIcon = (p: P) => (
   <Svg {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20a7 7 0 0114 0" /></Svg>
 );
 export const DownloadIcon = (p: P) => <Svg {...p}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Svg>;
 export const UploadIcon = (p: P) => <Svg {...p}><path d="M12 15.5V4M7 9l5-5 5 5M5 20h14" /></Svg>;
-export const RocketIcon = (p: P) => (
-  <Svg {...p}>
-    <path d="M14.5 4.5c2.6-1.4 5-1.6 6-1.5.1 1 0 3.4-1.5 6l-6.3 6.3-4.5-4.5z" />
-    <path d="M8.6 10.4L5 10l2.6-3.1 3.6.4M13.6 15.4l.4 3.6 3.1-2.6-.4-3.6" />
-    <path d="M6.5 16.5c-1.2.2-2.4 1.9-2.5 3.5 1.6-.1 3.3-1.3 3.5-2.5" />
-    <circle cx="15.8" cy="8.2" r="1.4" />
-  </Svg>
-);
+
 export const PlanetIcon = (p: P) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="6" />
     <path d="M17.6 8.6c2.9-1.3 4.8-1.5 5.2-.8.7 1.3-3.6 4.9-9.6 8.1s-11.3 4.8-12 3.5c-.4-.7.9-2.2 3.4-4.1" />
   </Svg>
 );
-export const OrbitIcon = (p: P) => (
-  <Svg {...p}>
-    <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
-    <ellipse cx="12" cy="12" rx="9.5" ry="4.2" transform="rotate(-30 12 12)" />
-    <circle cx="19.6" cy="6.9" r="1.7" fill="currentColor" stroke="none" />
-  </Svg>
-);
+
 export const BookIcon = (p: P) => (
   <Svg {...p}>
     <path d="M5 18.5V6a2 2 0 012-2h12v13H7.2A2.2 2.2 0 005 19.2 1.8 1.8 0 006.8 21H19" />

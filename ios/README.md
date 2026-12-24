@@ -36,9 +36,8 @@ in the target's Copy Bundle Resources.
 | `Models/SkyData.swift` | The Galaxy map: positions, neighbourhoods and their patches |
 | `Models/FlightPath.swift` | The smooth way to fly between two spots on the map (as in `src/lib/flight.ts`) |
 | `Models/Version.swift` | Version number and patch notes (keep in step with `src/lib/version.ts`) |
-| `Views/ForYouView.swift` | Full-screen paging feed (without your watchlist) with Discover, which starts from the top, and pull to refresh |
 | `Views/AddTitleView.swift` | Add a title Teli doesn't have |
-| `Views/GalaxyView.swift` | The map in a Canvas, with search at the bottom (swipe the row of results and the map flies from one to the next): pan, pinch, and a one-icon zoom control to tap or drag, seen / not seen / both, names on or off (held still while moving), posters, highlights across sections (on the map only), a full-height filter sheet with folding sections and a count of titles shown, taps on names only, Uncharted (flies to a neighbourhood, no card) |
+| `Views/GalaxyView.swift` | The home tab: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters and zoom. The filter sheet holds Discover, Uncharted, fresh picks, type, genres, decades, themes, creators, seen / not seen, names and posters |
 | `Views/ProfileView.swift` | Logbook, filters, watchlist, stats (Swift Charts), hidden titles |
 | `Views/SettingsView.swift` | Name, export / import / reset (each confirmed), version and notes |
 | `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |

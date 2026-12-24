@@ -235,34 +235,6 @@ extension TitleCard where Actions == EmptyView {
     }
 }
 
-/// Save and Rate, for titles you haven't rated.
-struct SaveRateButtons: View {
-    let id: String
-    @Environment(Store.self) private var store
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        let saved = store.isSaved(id)
-        HStack(spacing: 8) {
-            Button { store.toggleWatchlist(id) } label: {
-                Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(saved ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.ultraThinMaterial)))
-                    .foregroundStyle(saved ? Theme.onGlow : .white)
-            }
-            .accessibilityLabel(saved ? "Remove from watchlist" : "Save to watchlist")
-            Button { router.rate(id) } label: {
-                Text("Rate").font(.system(size: 14, weight: .bold))
-                    .padding(.horizontal, 16).frame(height: 38)
-                    .background(Capsule().fill(Theme.glow))
-                    .foregroundStyle(Theme.onGlow)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 struct EmptyState: View {
     let icon: String
     let title: String

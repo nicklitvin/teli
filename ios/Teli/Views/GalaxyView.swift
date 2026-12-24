@@ -25,15 +25,14 @@ final class Thumbs {
     }
 }
 
-/// The galaxy: every title on one map, similar ones together, your ratings lit up as
-/// constellations. Drag to pan, pinch to zoom. Only things with a name showing can be tapped: a
-/// title's name (or its dot) opens it, a neighbourhood's name opens its card. Names hold their place
-/// while the map moves and new ones fade in once it settles. Filters show what you've seen,
-/// haven't, or both, turn names off or put posters beside them, and highlight any mix of genres,
-/// decades, themes and creators on the map itself; the filter sheet says how many titles that
-/// leaves. Uncharted flies you to a neighbourhood you've barely rated that holds a lot of your picks.
-/// Search sits at the bottom, in thumb's reach: results are a row of cards, and swiping them flies
-/// the map from one title to the next.
+/// The galaxy, Teli's home: every title on one map, similar ones together, your ratings lit up as
+/// constellations. Your picks sit in a row of cards at the bottom; swipe them and the map flies from
+/// one to the next. Under them, one row: search (whose results take the picks' place), filters and
+/// zoom. The filters narrow the cards and light up what matches on the map; they also hold Discover,
+/// Uncharted (flies you somewhere you've barely been) and how the map is drawn. Drag to pan, pinch to
+/// zoom. Only things with a name showing can be tapped: a title's name (or its dot) opens it, a
+/// neighbourhood's name opens its card. Names hold their place while the map moves and new ones fade
+/// in once it settles.
 struct GalaxyView: View {
     enum Show: String, CaseIterable, Identifiable {
         case all = "Both", seen = "Seen", unseen = "Not seen"
@@ -69,8 +68,8 @@ struct GalaxyView: View {
     @State private var show: Show = .all
     @State private var focus: Focus?
     @State private var showFilters = false
-    /// Filter sections open in the sheet; they start folded so it stays short.
-    @State private var unfolded: Set<Dimension> = []
+    /// Filter sections open in the sheet; all but genres start folded so it stays short.
+    @State private var unfolded: Set<Dimension> = [.genres]
     @State private var cam = Camera()
     @State private var flight: Flight?
     @State private var lastHood: Int?
@@ -86,25 +85,38 @@ struct GalaxyView: View {
     @State private var cover: CGFloat = 68
     @State private var query = ""
     @State private var type: MediaType?
-    @State private var genres: Set<String> = []
-    /// Search is in use: its chips are up, and its results once there's something to look for.
-    @State private var searching = false
-    @State private var found: [Title] = []
-    /// Where each result sits on the map.
+    /// Picks from genres and themes you haven't rated yet, instead of the usual ones.
+    @State private var discovering = false
+    @State private var seed = UInt32.random(in: 0...UInt32.max)
+    /// Your recommendations in the order they were dealt, or titles to rate if you haven't rated any.
+    @State private var feed: [Rec] = []
+    /// The row: your picks, your ratings or search results, whatever the filters leave of them.
+    @State private var cards: [Rec] = []
+    /// Where each card's title sits on the map.
     @State private var places: [Int?] = []
-    /// The result whose card is in the middle.
+    /// The card in the middle.
     @State private var at = 0
+    /// How far you'd got through your picks, to come back to after a search.
+    @State private var browsedTo = 0
+    /// The cards you've been through in this deal: they stay put when what's ahead is dealt again.
+    @State private var viewed: [String] = []
+    /// The title the map last flew to.
+    @State private var landed: Int?
+    /// Titles you've swiped past lately, so the next deal leads with something else.
+    @AppStorage("teli.seen") private var seenRaw = ""
     /// How far the row of cards is scrolled, in cards.
     @State private var deckAt = 0.0
     @State private var deckID: Int?
-    /// Changes with each search, so the row starts over from its first card.
+    /// Changes with each new set of cards, so the row starts over from its first card.
     @State private var deckKey = 0
-    /// The first flight of a search, waiting for a pause in typing.
+    /// The flight to a new set's first card, waiting for a pause in typing.
     @State private var takeoff: Task<Void, Never>?
     /// The hop being swiped through.
     @State private var hop: Hop?
     /// How far the view is off the hop's path, easing to nothing (`s` is in log scale).
     @State private var drift = FlightPath.Stop(x: 0, y: 0, s: 0)
+    /// How quickly it eases, in seconds: slower when a swipe starts with the view somewhere else.
+    @State private var easing = 0.07
     @State private var swipedAt = Date.distantPast
     /// Until then the row is scrolling by itself, so its movement isn't a swipe.
     @State private var steppingUntil = Date.distantPast
@@ -134,73 +146,80 @@ struct GalaxyView: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geo in
-                ZStack(alignment: .top) {
-                    if sky.isReady {
-                        map(size: geo.size)
-                    } else {
-                        Text("The map needs rebuilding: run npm run map.").foregroundStyle(Theme.text2)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    VStack(spacing: 10) {
-                        Spacer()
-                        if sky.isReady {
-                            HStack { Spacer(); zoomControl(size: geo.size) }
-                                .padding(.horizontal, 16)
+            stage
+                .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
+                .toolbar(.hidden, for: .navigationBar)
+                .sheet(isPresented: $showFilters) {
+                    filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
+                }
+                .sheet(isPresented: $adding) {
+                    AddTitleView(initial: query, type: type) { id, added in
+                        adding = false
+                        if added {
+                            router.notify("Added to Teli")
+                            refill()
                         }
-                        VStack(spacing: 10) {
-                            card
-                            if sky.isReady { searchDock(size: geo.size) }
-                        }
-                        .padding(.bottom, 10)
-                        .background(
-                            GeometryReader { g in
-                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in cover = h }
-                            }
-                        )
+                        router.open(id)
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        topBar(size: geo.size)
-                        if anyFilter { activeChips }
+                    .presentationBackground(Theme.bg)
+                }
+        }
+    }
+
+    /// The map with the row of cards and the search bar over it, and what keeps the cards current.
+    private var stage: some View {
+        layers
+            .onChange(of: cardsKey) { old, new in
+                lit = Self.highlight(picks, type: type, sky: sky, catalog: catalog)
+                if old.discovering != new.discovering || old.seed != new.seed { deal() }
+                // Clearing a search goes back to the pick you'd got to.
+                var before = old
+                before.query = new.query
+                startOver(from: before == new && new.query.isEmpty ? browsedTo : 0)
+            }
+            .onChange(of: store.data.watchlist) { refill() }
+            .onChange(of: store.data.dismissed) { deal(); refill() }
+            .onChange(of: store.ratedCount) { old, _ in
+                deal()
+                // The first rating turns titles to rate into picks: a new row.
+                if old == 0 || store.ratedCount == 0 { startOver(from: 0) } else { refill() }
+            }
+    }
+
+    private var layers: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if sky.isReady {
+                    map(size: geo.size)
+                } else {
+                    Text("The map needs rebuilding: run npm run map.").foregroundStyle(Theme.text2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                VStack(spacing: 10) {
+                    card
+                    if focus == nil { deck(size: geo.size) }
+                    searchBar(size: geo.size)
+                }
+                .padding(.bottom, 10)
+                .background(
+                    GeometryReader { g in
+                        Color.clear.onChange(of: g.size.height, initial: true) { _, h in cover = h }
                     }
-                }
-                .onAppear {
-                    mapSize = geo.size
-                    fitIfNeeded(geo.size)
-                    settle()
-                }
-                .onChange(of: geo.size) {
-                    mapSize = geo.size
-                    fitIfNeeded(geo.size)
+                )
+            }
+            .onAppear {
+                mapSize = geo.size
+                fitIfNeeded(geo.size)
+                settle()
+                if feed.isEmpty {
+                    // The whole galaxy for a moment, then off to your first pick.
+                    deal()
+                    startOver(from: 0, after: 1000)
                 }
             }
-            .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showFilters) {
-                filters.presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
-            }
-            .sheet(isPresented: $adding) {
-                AddTitleView(initial: query, type: type) { id, added in
-                    adding = false
-                    if added {
-                        router.notify("Added to Teli")
-                        runSearch()
-                    }
-                    router.open(id)
-                }
-                .presentationBackground(Theme.bg)
-            }
-            .onChange(of: picks) { lit = Self.highlight(picks, sky: sky, catalog: catalog) }
-            .onChange(of: searchKey) { runSearch() }
-            .onChange(of: searchFocused) { if searchFocused { searching = true } }
-            .onChange(of: router.focusSearch, initial: true) {
-                guard router.focusSearch else { return }
-                router.focusSearch = false
-                Task {
-                    // Wait for the tab switch, or the field isn't there to focus yet.
-                    try? await Task.sleep(for: .milliseconds(350))
-                    searchFocused = true
-                }
+            .onChange(of: geo.size) {
+                mapSize = geo.size
+                fitIfNeeded(geo.size)
             }
         }
     }
@@ -231,18 +250,19 @@ struct GalaxyView: View {
         }
     }
 
-    /// Titles matching the picks: any of a section's picks, and every section that has one.
-    static func highlight(_ picks: [Dimension: Set<String>], sky: SkyData, catalog: Catalog) -> Set<Int>? {
-        let active = picks.filter { !$0.value.isEmpty }
-        guard !active.isEmpty else { return nil }
-        return Set((0..<sky.count).filter { i in
-            let t = catalog.titles[i]
-            return active.allSatisfy { entry in keys(entry.key, t).contains { entry.value.contains($0) } }
-        })
+    /// Titles matching the filters: any of a section's picks, and every section that has one.
+    static func matches(_ t: Title, _ picks: [Dimension: Set<String>], _ type: MediaType?) -> Bool {
+        if let type, t.type != type { return false }
+        return picks.allSatisfy { entry in entry.value.isEmpty || keys(entry.key, t).contains { entry.value.contains($0) } }
+    }
+    static func highlight(_ picks: [Dimension: Set<String>], type: MediaType?, sky: SkyData, catalog: Catalog) -> Set<Int>? {
+        guard type != nil || picks.contains(where: { !$0.value.isEmpty }) else { return nil }
+        return Set((0..<sky.count).filter { matches(catalog.titles[$0], picks, type) })
     }
 
     private var pickCount: Int { picks.values.reduce(0) { $0 + $1.count } }
-    private var anyFilter: Bool { pickCount > 0 || show != .all }
+    private var filterCount: Int { pickCount + (type == nil ? 0 : 1) + (show == .all ? 0 : 1) }
+    private var filtered: Bool { filterCount > 0 }
     /// How many titles the map shows with these filters: only highlighted ones when anything is
     /// picked, and only yours (or only the rest) when showing just what you have or haven't seen.
     private var shownCount: Int {
@@ -380,10 +400,10 @@ struct GalaxyView: View {
     /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
     /// or press on it and drag up to zoom in, down to zoom out.
     private func zoomControl(size: CGSize) -> some View {
-        Image(systemName: "plus.magnifyingglass")
-            .font(.system(size: 18, weight: .semibold))
+        Image(systemName: "plus.forwardslash.minus")
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 46, height: 46)
+            .frame(width: 48, height: 48)
             .background(Circle().fill(.regularMaterial))
             .overlay(Circle().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
             .contentShape(Circle())
@@ -502,32 +522,25 @@ struct GalaxyView: View {
             if score < best { best = score; pick = t.i }
         }
         if let pick {
-            // A search result comes up in the row of results; anything else gets its own card.
+            // A title in the row comes up there; anything else gets its own card.
             if let k = places.firstIndex(of: pick) { return go(to: k) }
             return focus = .title(pick)
         }
-        if !asking { searching = false }
         if let h = targets.hoods.first(where: { on($0.box) }) { return focus = .hood(h.id) }
         if case .hood = focus { return }
         focus = nil
     }
 
-    /// Adds or removes a pick, and flies to wherever the highlighted titles now are.
+    /// Adds or removes a pick.
     private func togglePick(_ d: Dimension, _ k: String) {
-        var next = picks
-        var set = next[d] ?? []
+        var set = picks[d] ?? []
         if set.contains(k) { set.remove(k) } else { set.insert(k) }
-        next[d] = set
-        picks = next
-        focus = nil
-        guard mapSize != .zero, let ids = Self.highlight(next, sky: sky, catalog: catalog) else { return }
-        let seen = seenSet
-        let shown = ids.filter { show == .all || seen.contains($0) == (show == .seen) }
-        if let f = frameOf(Array(shown)) { fly(to: f.center, span: f.span, size: mapSize, bottom: cover) }
+        picks[d] = set
     }
 
     private func clearFilters() {
         picks = [:]
+        type = nil
         show = .all
     }
 
@@ -656,7 +669,7 @@ struct GalaxyView: View {
             }
         }
         ctx.opacity = 1
-        // Search results, and the trail of the hop between two of them.
+        // Titles in the row of cards, and the trail of the hop between two of them.
         for i in pins {
             let x = sx(sky.xs[i]), y = sy(sky.ys[i])
             guard onScreen(x, y, 12) else { continue }
@@ -689,10 +702,10 @@ struct GalaxyView: View {
         }
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
-        // over bright patches. None go under the zoom control, bottom right.
-        var boxes: [CGRect] = [CGRect(x: size.width - 70, y: size.height - bottom - 76, width: 70, height: 76)]
+        // over bright patches.
+        var boxes: [CGRect] = []
         func fits(_ r: CGRect) -> Bool {
-            guard r.minX > 4, r.minY > 64, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
+            guard r.minX > 4, r.minY > 8, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }
             boxes.append(r)
             return true
@@ -739,7 +752,7 @@ struct GalaxyView: View {
             let titleAlpha = onlyMine ? 1 : min(1, (zoom - 3) / 2)
             let mine = Set(rated.map(\.i))
             // Your highlighted stars, your other stars, names already showing, then the best known.
-            // Search results come before all of them.
+            // Titles in the row of cards come before all of them.
             let results = Set(pins)
             var picks = pins
             picks += rated.map(\.i).filter { !faded($0) && !results.contains($0) }
@@ -835,77 +848,136 @@ struct GalaxyView: View {
         lastHood = hood.id
         // Just fly there, no card: its biggest patch, close enough in to read titles, its name outlined.
         focus = nil
-        closeSearch()
+        showFilters = false
+        searchFocused = false
+        takeoff?.cancel()
         spotHood = hood.id
         let p = hood.parts[0]
         fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: cover)
     }
 
-    // MARK: Chrome
+    // MARK: Cards
 
-    /// Uncharted and the filters.
-    private func topBar(size: CGSize) -> some View {
-        HStack(spacing: 10) {
-            Button { uncharted(size: size) } label: {
-                Label("Uncharted", systemImage: "globe.europe.africa.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .padding(.horizontal, 14).frame(height: 42)
-                    .background(Capsule().fill(.ultraThinMaterial))
-                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
-            }
-            Spacer()
-            Button {
-                closeSearch()
-                showFilters = true
-            } label: {
-                Image(systemName: "line.3.horizontal.decrease").frame(width: 42, height: 42)
-                    .background(Circle().fill(anyFilter ? AnyShapeStyle(Theme.accent.opacity(0.4)) : AnyShapeStyle(.ultraThinMaterial)))
-            }
-            .accessibilityLabel("Filters")
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
+    /// Everything that decides which cards are in the row, other than your ratings and lists.
+    private struct CardsKey: Equatable {
+        var query: String
+        var type: MediaType?
+        var picks: [Dimension: Set<String>]
+        var show: Show
+        var discovering: Bool
+        var seed: UInt32
     }
-
-    // MARK: Search
-
-    private struct SearchKey: Equatable { var query: String; var type: MediaType?; var genres: Set<String> }
-    private var searchKey: SearchKey { SearchKey(query: query, type: type, genres: genres) }
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
-    /// Something to look for: words, a type or a genre.
-    private var asking: Bool { searching && (!typed.isEmpty || type != nil || !genres.isEmpty) }
-    /// Where a result sits on the map; nil for titles added by hand, which aren't on it.
+    private var cardsKey: CardsKey {
+        CardsKey(query: typed, type: type, picks: picks.filter { !$0.value.isEmpty }, show: show, discovering: discovering, seed: seed)
+    }
+    private static let maxCards = 80
+
+    /// Where a card's title sits on the map; nil for titles added by hand, which aren't on it.
     private func place(_ k: Int) -> Int? { places.indices.contains(k) ? places[k] : nil }
 
-    /// Looks again: back to the first result, and once typing pauses, fly to it.
-    private func runSearch() {
-        let before = place(at)
-        takeoff?.cancel()
-        found = asking ? SearchIndex.shared.search(query, type: type, genres: genres) : []
-        places = found.map { t in catalog.order(of: t.id).flatMap { $0 < sky.count ? $0 : nil } }
-        at = 0
-        deckAt = 0
-        deckID = 0
-        deckKey += 1
-        hop = nil
-        guard !found.isEmpty else { return }
-        focus = nil
-        spotHood = nil
-        guard let first = place(0), first != before else { return }
-        takeoff = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(260))
-            if !Task.isCancelled { flyToTitle(first) }
+    /// Deals your picks. The cards you've been through stay as they are; what's ahead steers clear of
+    /// titles like ones you've hidden. With nothing rated yet, well-known titles to rate first.
+    private func deal() {
+        let dismissed = Set(store.data.dismissed)
+        guard !store.ratings.isEmpty else {
+            var ids = Set<String>()
+            let known = catalog.starters + Array(catalog.titles.prefix(60))
+            feed = known.filter { !dismissed.contains($0.id) && ids.insert($0.id).inserted }.prefix(40).map { Rec(title: $0, score: 0) }
+            return
+        }
+        let recs = store.recommendations
+        let seen = Set(seenRaw.split(separator: "|").map(String.init))
+        if discovering {
+            feed = Recommender.shared.discover(ratings: store.ratings, dismissed: dismissed, recs: recs, seed: seed, seen: seen)
+        } else {
+            let byID = Dictionary(recs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            feed = Recommender.shared.shuffle(recs, seed: seed, seen: seen, avoid: Array(store.data.dismissed.reversed()),
+                                              start: viewed.compactMap { byID[$0] })
         }
     }
 
-    private func closeSearch() {
-        searchFocused = false
-        query = ""
-        type = nil
-        genres = []
-        searching = false
-        runSearch()
+    /// Picks in a new order.
+    private func freshPicks() {
+        viewed = []
+        seed = UInt32.random(in: 0...UInt32.max)
+    }
+
+    /// The row of cards: what you searched for; your ratings, when only they're showing; or your
+    /// picks. The filters narrow all of them, and the best known that match follow your picks.
+    private func makeCards() -> [Rec] {
+        let picks = self.picks
+        let type = self.type
+        let ratings = store.ratings
+        let fits = { (t: Title) -> Bool in Self.matches(t, picks, type) }
+        if !typed.isEmpty {
+            let found = SearchIndex.shared.search(typed, type: type, limit: filtered ? catalog.titles.count : Self.maxCards)
+            let kept = found.filter { t in
+                let shown = show == .all || (ratings[t.id] != nil) == (show == .seen)
+                return shown && fits(t)
+            }
+            return kept.prefix(Self.maxCards).map { Rec(title: $0, score: 0) }
+        }
+        if show == .seen {
+            let mine = store.data.reviews.sorted { $0.value.at > $1.value.at }.compactMap { catalog[$0.key] }
+            return mine.filter(fits).prefix(Self.maxCards).map { Rec(title: $0, score: 0) }
+        }
+        let fresh = { (t: Title) -> Bool in ratings[t.id] == nil && !store.isDismissed(t.id) && !store.isSaved(t.id) }
+        var out = Array(feed.filter { fresh($0.title) && fits($0.title) }.prefix(Self.maxCards))
+        if type != nil || pickCount > 0 {
+            var have = Set(out.map(\.id))
+            for t in catalog.titles where out.count < Self.maxCards {
+                if fits(t) && fresh(t) && have.insert(t.id).inserted { out.append(Rec(title: t, score: 0)) }
+            }
+        }
+        return out
+    }
+
+    private func setCards() {
+        cards = makeCards()
+        places = cards.map { r in catalog.order(of: r.id).flatMap { $0 < sky.count ? $0 : nil } }
+    }
+
+    /// A different set of cards: puts one in the middle and, once typing pauses, flies to it.
+    private func startOver(from k: Int, after wait: Int = 260) {
+        setCards()
+        deckKey += 1
+        focus = nil
+        spotHood = nil
+        center(k, after: wait)
+        deckID = at
+    }
+
+    /// The same set, changed by something you rated, saved or hid: the next card takes its place.
+    private func refill() {
+        setCards()
+        center(at, after: 0)
+    }
+
+    private func center(_ k: Int, after wait: Int) {
+        takeoff?.cancel()
+        hop = nil
+        at = max(0, min(k, cards.count - 1))
+        deckAt = Double(at)
+        reached()
+        guard let i = place(at), i != landed else { return }
+        takeoff = Task { @MainActor in
+            if wait > 0 { try? await Task.sleep(for: .milliseconds(wait)) }
+            guard !Task.isCancelled, focus == nil else { return }
+            landed = i
+            flyToTitle(i)
+        }
+    }
+
+    /// Notes how far you've got through your picks.
+    private func reached() {
+        guard typed.isEmpty, cards.indices.contains(at) else { return }
+        browsedTo = at
+        viewed = cards.prefix(at + 1).map(\.id)
+        let id = cards[at].id
+        var past = seenRaw.split(separator: "|").map(String.init).filter { $0 != id }
+        past.append(id)
+        seenRaw = past.suffix(60).joined(separator: "|")
     }
 
     /// The view of a title, in the clear part of the map above the cards.
@@ -919,15 +991,17 @@ struct GalaxyView: View {
         fly(to: CGPoint(x: sky.xs[i], y: sky.ys[i]), span: 0.03, size: mapSize, bottom: cover, hop: from.map { Hop(a: $0, b: i, k: 0) })
     }
 
-    /// Brings a result's card to the middle and flies to it.
+    /// Brings a card to the middle and flies to it.
     private func go(to k: Int) {
-        guard found.indices.contains(k) else { return }
+        guard cards.indices.contains(k) else { return }
         takeoff?.cancel()
         let from = place(at)
         focus = nil
         spotHood = nil
         at = k
         deckAt = Double(k)
+        landed = place(k)
+        reached()
         // The row scrolls by itself here; the map has its own flight, so it ignores the row.
         steppingUntil = Date().addingTimeInterval(0.7)
         withAnimation(.smooth(duration: 0.45)) { deckID = k }
@@ -937,16 +1011,22 @@ struct GalaxyView: View {
     /// The row was swiped to `p` (in cards): put the map as far along the flight between the two
     /// titles as the finger is between their cards.
     private func swiped(to p: Double) {
-        guard !found.isEmpty, focus == nil, Date() > steppingUntil else { return }
-        // The last card (adding a title) isn't on the map: the view waits at the last result.
-        let p = min(Double(found.count - 1), max(0, p))
+        guard !cards.isEmpty, focus == nil, Date() > steppingUntil else { return }
+        // The last card isn't a title: the view waits at the one before.
+        let p = min(Double(cards.count - 1), max(0, p))
         guard abs(p - deckAt) > 0.004 else { return }
         deckAt = p
         takeoff?.cancel()
         let k = Int(p)
-        at = Int(p.rounded())
+        let middle = Int(p.rounded())
+        if middle != at {
+            at = middle
+            landed = place(middle)
+            spotHood = nil
+            reached()
+        }
         guard cam.s > 0, mapSize != .zero, let a = place(k) ?? place(k + 1) else { return }
-        let b = place(min(k + 1, found.count - 1)) ?? a
+        let b = place(min(k + 1, cards.count - 1)) ?? a
         if reduceMotion {
             if let i = place(at) {
                 let to = stop(at: i)
@@ -962,8 +1042,10 @@ struct GalaxyView: View {
             // Starting from somewhere else (the map was moved, or was mid-flight): ease onto the path.
             grab()
             drift = FlightPath.Stop(x: cam.x - to.x, y: cam.y - to.y, s: log(cam.s / to.s))
+            let off: Double = hypot(drift.x, drift.y) * cam.s + abs(drift.s) * 200
+            easing = off > 60 ? 0.24 : 0.07
         } else {
-            let fade = exp(-now.timeIntervalSince(swipedAt) / 0.07)
+            let fade = exp(-now.timeIntervalSince(swipedAt) / easing)
             drift = FlightPath.Stop(x: drift.x * fade, y: drift.y * fade, s: drift.s * fade)
         }
         swipedAt = now
@@ -974,18 +1056,14 @@ struct GalaxyView: View {
             try? await Task.sleep(for: .milliseconds(140))
             guard swipedAt == now, flight == nil, hop != nil else { return }
             hop = nil
-            settle()
+            let off: Double = hypot(drift.x, drift.y) * cam.s + abs(drift.s) * 200
+            if off > 1 {
+                // Stopped before it had eased all the way there: finish the trip.
+                launch(from: cam, to: Camera(x: to.x, y: to.y, s: to.s, fit: cam.fit), time: 0.35)
+            } else {
+                settle()
+            }
         }
-    }
-
-    /// Search, at the bottom in thumb's reach: a row of result cards, chips to narrow it, then the bar.
-    private func searchDock(size: CGSize) -> some View {
-        VStack(spacing: 10) {
-            if asking && focus == nil { deck(size: size) }
-            if searching { searchChips }
-            searchBar
-        }
-        .animation(.snappy(duration: 0.25), value: searching)
     }
 
     private func deck(size: CGSize) -> some View {
@@ -994,14 +1072,18 @@ struct GalaxyView: View {
         let pitch = width + 10
         return ScrollView(.horizontal) {
             LazyHStack(spacing: 10) {
-                ForEach(Array(found.enumerated()), id: \.offset) { k, t in
-                    titleCard(t)
-                        .frame(width: width)
+                ForEach(Array(cards.enumerated()), id: \.offset) { k, r in
+                    titleCard(r)
+                        .frame(width: width, height: Self.cardHeight)
                         .opacity(k == at ? 1 : 0.6)
+                        .overlay {
+                            // The edge of the next card: a tap steps to it.
+                            if k != at { Color.clear.contentShape(Rectangle()).onTapGesture { go(to: k) } }
+                        }
                 }
-                addCard
-                    .frame(width: width)
-                    .id(found.count)
+                endCard
+                    .frame(width: width, height: Self.cardHeight)
+                    .id(cards.count)
             }
             .scrollTargetLayout()
             .background(
@@ -1017,148 +1099,104 @@ struct GalaxyView: View {
         .scrollPosition(id: $deckID)
         .scrollIndicators(.hidden)
         .coordinateSpace(.named("deck"))
-        .frame(height: 98)
+        .frame(height: Self.cardHeight)
         .id(deckKey)
     }
 
-    @ViewBuilder private var addCard: some View {
+    private static let cardHeight: CGFloat = 134
+
+    /// After the last card: add what you searched for, clear the filters, or deal again.
+    @ViewBuilder private var endCard: some View {
+        if !typed.isEmpty {
+            endButton("\(cards.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", icon: "plus") { adding = true }
+        } else if cards.isEmpty && filtered {
+            endButton("Nothing matches. Clear filters", icon: "xmark") { clearFilters() }
+        } else {
+            endButton("Fresh picks", icon: "arrow.clockwise") { freshPicks() }
+        }
+    }
+
+    private func endButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18)
-        if typed.isEmpty {
-            Text(found.isEmpty ? "Nothing matches." : "That’s the best known of them.")
-                .font(.system(size: 14)).foregroundStyle(Theme.text2)
+        return Button(action: action) {
+            Label(label, systemImage: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(2)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(shape.fill(.ultraThinMaterial))
-        } else {
-            Button { adding = true } label: {
-                Label("\(found.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", systemImage: "plus")
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(2)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(shape.fill(.ultraThinMaterial))
-                    .overlay(shape.strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            }
-            .buttonStyle(.plain)
+                .overlay(shape.strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         }
+        .buttonStyle(.plain)
     }
 
-    private var searchChips: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                searchChip("Movies", on: type == .movie, tint: Theme.accent) { type = type == .movie ? nil : .movie }
-                searchChip("Shows", on: type == .tv, tint: Theme.accent) { type = type == .tv ? nil : .tv }
-                ForEach(catalog.genres, id: \.self) { g in
-                    searchChip(g, on: genres.contains(g), tint: Catalog.color(forGenre: g)) {
-                        if genres.contains(g) { genres.remove(g) } else { genres.insert(g) }
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .scrollIndicators(.hidden)
-        .transition(.opacity)
-    }
-
-    /// A chip that reads over the map.
-    private func searchChip(_ label: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Chip(label: label, on: on, tint: tint, action: action)
-            .background(Capsule().fill(Theme.bg.opacity(0.85)))
-    }
-
-    private var searchBar: some View {
+    /// One row, in thumb's reach: search, filters, zoom.
+    private func searchBar(size: CGSize) -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
-                TextField("Fly to a movie, show, director…", text: $query)
-                    .focused($searchFocused)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                if !found.isEmpty {
-                    Text("\(at + 1)/\(found.count)")
-                        .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(Theme.text2)
-                        .accessibilityLabel("Result \(at + 1) of \(found.count)")
-                }
-                if searching {
-                    Button(action: clearOrClose) {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text2)
-                            .frame(width: 30, height: 48).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(asking ? "Clear search" : "Close search")
-                }
-            }
-            .padding(.leading, 16).padding(.trailing, 10)
-            .frame(height: 48)
-            .background(Capsule().fill(.regularMaterial))
-            .overlay(Capsule().strokeBorder(searchFocused ? Theme.accent.opacity(0.7) : Theme.border))
-            if found.count > 1 && focus == nil {
-                HStack(spacing: 0) {
-                    stepButton("chevron.left", "Previous result", to: at - 1)
-                    stepButton("chevron.right", "Next result", to: at + 1)
-                }
-                .background(Capsule().fill(.regularMaterial))
-                .overlay(Capsule().strokeBorder(Theme.border))
-            }
+            searchField
+            filterButton
+            if sky.isReady { zoomControl(size: size) }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
     }
 
-    private func stepButton(_ icon: String, _ label: String, to k: Int) -> some View {
-        let there = found.indices.contains(k)
-        return Button { go(to: k) } label: {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(there ? Color.white : Theme.text3)
-                .frame(width: 46, height: 48)
-                .contentShape(Rectangle())
-        }
-        .disabled(!there)
-        .accessibilityLabel(label)
-    }
-
-    /// Clears what you're looking for, ready to type again; with nothing to clear, puts search away.
-    private func clearOrClose() {
-        guard asking else { return closeSearch() }
-        query = ""
-        type = nil
-        genres = []
-        searchFocused = true
-    }
-
-    /// The filters in use, as chips you can tap to remove.
-    private var activeChips: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                if show != .all {
-                    Chip(label: "\(show == .seen ? "Seen only" : "Not seen only")  ✕", on: true, tint: Theme.accent) { show = .all; focus = nil }
-                }
-                ForEach(Dimension.allCases) { d in
-                    ForEach((picks[d] ?? []).sorted(), id: \.self) { k in
-                        Chip(label: "\(k)  ✕", on: true, tint: d == .genres ? Catalog.color(forGenre: k) : Theme.accent) { togglePick(d, k) }
-                            .accessibilityLabel("Stop highlighting \(k)")
-                    }
-                }
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
+            TextField("Search", text: $query)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !typed.isEmpty && !cards.isEmpty {
+                Text("\(at + 1)/\(cards.count)")
+                    .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.text2)
+                    .accessibilityLabel("Result \(at + 1) of \(cards.count)")
             }
-            .padding(.horizontal, 16)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.text2)
+                        .frame(width: 30, height: 48).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Clear search")
+            }
         }
-        .scrollIndicators(.hidden)
+        .padding(.leading, 16).padding(.trailing, 10)
+        .frame(height: 48)
+        .background(Capsule().fill(.regularMaterial))
+        .overlay(Capsule().strokeBorder(searchFocused ? Theme.accent.opacity(0.7) : Theme.border))
     }
 
-    private var showHint: String {
-        let base: String = switch show {
-        case .all: "Every title, with yours lit up."
-        case .seen: "Only titles you’ve rated."
-        case .unseen: "Only titles you haven’t rated yet."
+    private var filterButton: some View {
+        Button {
+            searchFocused = false
+            showFilters = true
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(filtered ? Theme.accentText : Color.white)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(.regularMaterial))
+                .overlay(Circle().strokeBorder(filtered ? Theme.accent : Theme.border))
+                .overlay(alignment: .topTrailing) {
+                    if filtered { countBadge(filterCount).offset(x: 4, y: -4) }
+                }
         }
-        let off = names ? (posters ? " Posters beside names, so fewer fit." : "") : " Names are off: tap your own stars."
-        let across = picks.values.filter { !$0.isEmpty }.count > 1 ? " Highlighting titles that match every section you picked from." : ""
-        return base + off + across
+        .accessibilityLabel(filtered ? "Filters, \(filterCount) on" : "Filters")
     }
 
-    /// The map filters, in the app's own look: cards on the deep navy, each section folding open to
-    /// its full set of chips (the sheet scrolls, the sections don't).
+    private func countBadge(_ n: Int) -> some View {
+        Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onGlow)
+            .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+            .background(Capsule().fill(Theme.glow))
+    }
+
+    // MARK: Filters
+
+    /// The filters, in the app's own look: cards on the deep navy, each section folding open to its
+    /// full set of chips (the sheet scrolls, the sections don't).
     private var filters: some View {
         NavigationStack {
             ScrollView {
@@ -1169,38 +1207,86 @@ struct GalaxyView: View {
                         .contentTransition(.numericText())
                         .animation(.snappy, value: shownCount)
                         .padding(.horizontal, 4)
-                    VStack(alignment: .leading, spacing: 14) {
-                        Picker("Show", selection: $show) {
-                            ForEach(Show.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: show) { focus = nil }
-                        Divider().overlay(Theme.border)
-                        Toggle("Names", isOn: $names)
-                        Toggle("Posters", isOn: $posters).disabled(!names)
-                        Text(showHint).font(.system(size: 13)).foregroundStyle(Theme.text2)
-                    }
-                    .font(.system(size: 16, weight: .semibold))
-                    .tint(Theme.accent)
-                    .filterCard()
+                    picksSection
+                    typeSection
                     ForEach(Dimension.allCases) { d in
                         filterSection(d)
                     }
+                    showSection
                 }
                 .padding(16)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .navigationTitle("Map filters")
+            .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.bg, for: .navigationBar)
             .toolbar {
-                if anyFilter {
+                if filtered {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Clear all") { clearFilters() }.foregroundStyle(Theme.accentText)
                     }
                 }
             }
         }
+    }
+
+    private var picksSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Picks", selection: $discovering) {
+                Text("For you").tag(false)
+                Text("Discover").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: discovering) { freshPicks() }
+            HStack(spacing: 8) {
+                sheetButton("Uncharted", icon: "globe.europe.africa.fill") { uncharted(size: mapSize) }
+                sheetButton("Fresh picks", icon: "arrow.clockwise") {
+                    freshPicks()
+                    showFilters = false
+                }
+            }
+            Text("\(discovering ? "Well-known titles from genres and themes new to you." : "Chosen from what you’ve rated.") Uncharted flies you somewhere you’ve barely been.")
+                .font(.system(size: 13)).foregroundStyle(Theme.text2)
+        }
+        .filterCard()
+    }
+
+    private func sheetButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(label, systemImage: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(maxWidth: .infinity).frame(height: 42)
+                .background(Capsule().fill(Color.white.opacity(0.06)))
+                .overlay(Capsule().strokeBorder(Theme.border))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var typeSection: some View {
+        HStack(spacing: 8) {
+            Text("Type").font(.system(size: 16, weight: .semibold))
+            Spacer()
+            ForEach(MediaType.allCases) { m in
+                Chip(label: m.plural, on: type == m) { type = type == m ? nil : m }
+            }
+        }
+        .filterCard()
+    }
+
+    /// What you've seen or haven't, and how the map is drawn.
+    private var showSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Show", selection: $show) {
+                ForEach(Show.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Divider().overlay(Theme.border)
+            Toggle("Names", isOn: $names)
+            Toggle("Posters", isOn: $posters).disabled(!names)
+        }
+        .font(.system(size: 16, weight: .semibold))
+        .tint(Theme.accent)
+        .filterCard()
     }
 
     private func filterSection(_ d: Dimension) -> some View {
@@ -1217,9 +1303,7 @@ struct GalaxyView: View {
                     if n > 1 { Text("any of these").font(.system(size: 13)).foregroundStyle(Theme.text3) }
                     Spacer()
                     if n > 0 {
-                        Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onGlow)
-                            .padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22)
-                            .background(Capsule().fill(Theme.glow))
+                        countBadge(n)
                     }
                     Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .bold))
@@ -1245,37 +1329,101 @@ struct GalaxyView: View {
         }
     }
 
-    /// A title's card: from a tap on the map (which can be closed) or in the row of search results.
-    private func titleCard(_ t: Title, onClose: (() -> Void)? = nil) -> some View {
-        let hood = catalog.order(of: t.id).flatMap { $0 < sky.count ? sky.hood(at: $0) : nil }
-        return HStack(spacing: 12) {
-            PosterView(title: t, px: 120, showTitle: false)
-                .frame(width: 48, height: 72).clipShape(RoundedRectangle(cornerRadius: 7))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(onClose == nil ? 2 : 1)
-                Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
-                if let hood {
-                    Label { Text(hood.label) } icon: { Circle().fill(hood.color).frame(width: 7, height: 7) }
-                        .font(.system(size: 12)).foregroundStyle(Theme.text2)
-                }
+    /// Why a card is in your picks, if there's something to say.
+    private func reason(_ r: Rec, inPicks: Bool) -> String? {
+        if !r.frontier.isEmpty { return "New to you: " + r.frontier.joined(separator: ", ") }
+        if let b = r.because { return "Because you liked \(b.title)" }
+        return inPicks && store.ratings.isEmpty ? "Seen it? Rate it to get your first picks" : nil
+    }
+
+    /// A title's card: in the row, or (with a way to close it) from a tap on the map.
+    private func titleCard(_ r: Rec, onClose: (() -> Void)? = nil) -> some View {
+        let t = r.title
+        // In your picks, saving or hiding a card takes it out of the row, so say so.
+        let inPicks = typed.isEmpty && onClose == nil
+        return HStack(spacing: 14) {
+            PosterView(title: t, px: 250, showTitle: false)
+                .frame(width: 74, height: 110).clipShape(RoundedRectangle(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 0) {
+                cardText(t, reason: reason(r, inPicks: inPicks))
+                    .padding(.trailing, onClose == nil ? 0 : 30)
+                Spacer(minLength: 4)
+                if let review = store.data.reviews[t.id] { VerdictBadge(review: review) } else { cardButtons(t, inPicks: inPicks) }
             }
-            Spacer(minLength: 6)
-            if let r = store.data.reviews[t.id] { VerdictBadge(review: r) } else { SaveRateButtons(id: t.id) }
-            if let onClose {
-                Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(Theme.text2) }.accessibilityLabel("Close")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
-        .frame(maxWidth: .infinity)
+        .frame(height: Self.cardHeight)
         .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border))
         .contentShape(RoundedRectangle(cornerRadius: 18))
         .onTapGesture { router.open(t.id) }
+        .overlay(alignment: .topTrailing) {
+            if let onClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").foregroundStyle(Theme.text2).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+        }
+    }
+
+    private func cardText(_ t: Title, reason: String?) -> some View {
+        let hood = catalog.order(of: t.id).flatMap { $0 < sky.count ? sky.hood(at: $0) : nil }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(2).minimumScaleFactor(0.85)
+            Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
+            if let reason {
+                Text(reason).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.accentText).lineLimit(1)
+            } else if let hood {
+                Label { Text(hood.label) } icon: { Circle().fill(hood.color).frame(width: 7, height: 7) }
+                    .font(.system(size: 12)).foregroundStyle(Theme.text2)
+            }
+        }
+    }
+
+    private func cardButtons(_ t: Title, inPicks: Bool) -> some View {
+        let saved = store.isSaved(t.id)
+        return HStack(spacing: 8) {
+            Button { router.rate(t.id) } label: {
+                Text("Rate").font(.system(size: 14, weight: .bold))
+                    .padding(.horizontal, 18).frame(height: 38)
+                    .background(Capsule().fill(Theme.glow))
+                    .foregroundStyle(Theme.onGlow)
+            }
+            Button {
+                store.toggleWatchlist(t.id)
+                if inPicks { router.notify("Saved \(t.title) to your watchlist") }
+            } label: {
+                cardIcon(saved ? "bookmark.fill" : "bookmark")
+            }
+            .accessibilityLabel(saved ? "Remove from watchlist" : "Save to watchlist")
+            if inPicks {
+                Button {
+                    store.toggleDismissed(t.id)
+                    router.notify("Hid \(t.title)")
+                } label: {
+                    cardIcon("eye.slash")
+                }
+                .accessibilityLabel("Not interested")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func cardIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(Color.white.opacity(0.08)))
     }
 
     @ViewBuilder private var card: some View {
         switch focus {
         case .title(let i):
-            titleCard(catalog.titles[i], onClose: { focus = nil }).padding(.horizontal, 12)
+            titleCard(Rec(title: catalog.titles[i], score: 0), onClose: { focus = nil }).padding(.horizontal, 12)
         case .hood(let id):
             groupCard(label: sky.hoods[id].label, color: sky.hoods[id].color, total: sky.hoods[id].n) { _, i in sky.hood(at: i)?.id == id }
         case nil:

@@ -20,19 +20,17 @@ struct TeliApp: App {
 /// App-wide navigation: which tab is showing, and the title being rated or looked at.
 @Observable
 final class Router {
-    enum Tab: Hashable { case forYou, galaxy, profile }
+    enum Tab: Hashable { case galaxy, profile }
 
     struct Item: Identifiable, Hashable { let id: String }
 
-    var tab: Tab = .forYou
+    var tab: Tab = .galaxy
     /// The title whose rating sheet is open.
     var rating: Item?
     /// The title whose detail sheet is open.
     var detail: Item?
-    /// A short message at the bottom of the screen ("Rated Dune good").
+    /// A short message at the top of the screen ("Rated Dune good").
     var toast: String?
-    /// Set to put the cursor in the Galaxy's search field next time it shows.
-    var focusSearch = false
 
     func rate(_ id: String) { rating = Item(id: id) }
     func open(_ id: String) { detail = Item(id: id) }
@@ -53,9 +51,6 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            ForYouView()
-                .tabItem { Label("For You", systemImage: "sparkles") }
-                .tag(Router.Tab.forYou)
             GalaxyView()
                 .tabItem { Label("Galaxy", systemImage: "globe.americas") }
                 .tag(Router.Tab.galaxy)
@@ -74,14 +69,14 @@ struct RootView: View {
             NavigationStack { DetailView(id: item.id) }
                 .presentationBackground(Theme.bg)
         }
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .top) {
             if let toast = router.toast {
                 Text(toast)
                     .font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Capsule().fill(.ultraThinMaterial))
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.spring(duration: 0.3), value: router.toast)
