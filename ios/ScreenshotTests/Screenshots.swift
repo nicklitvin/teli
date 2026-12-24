@@ -27,8 +27,11 @@ final class Screenshots: XCTestCase {
     func testPicks() throws { try shoot("picks") }
 
     func testGalaxy() throws {
-        app.pinch(withScale: 0.1, velocity: -4)
-        sleep(2)
+        // Once zoomed all the way in, a tap on the zoom button flies out to the whole map.
+        for _ in 0..<2 { app.pinch(withScale: 8, velocity: 8) }
+        sleep(1)
+        app.descendants(matching: .any)["Zoom"].firstMatch.tap()
+        sleep(4)
         try shoot("galaxy")
     }
 
