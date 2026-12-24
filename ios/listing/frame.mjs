@@ -10,8 +10,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../..');
 const raw = process.argv[2];
 const SHOTS = [
-  ['picks', 'Find what to watch next', 'Picks based on what you’ve rated'],
   ['galaxy', 'Your taste, mapped', '30,000 movies and shows in one galaxy'],
+  ['picks', 'Find what to watch next', 'Picks based on what you’ve rated'],
   ['rate', 'Rate it in seconds', 'Good, ok, bad or didn’t finish'],
   ['watched', 'Remember every watch', 'With a note on what stuck with you'],
   ['filters', 'Set the mood', 'Mix genres, decades, themes and creators'],
