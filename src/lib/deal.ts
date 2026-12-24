@@ -29,8 +29,8 @@ function markSeen(id: string) {
 }
 
 /**
- * Your recommendations, dealt in a varied order: a new deal on every load, switch of mode, or ask
- * for fresh ones. Your watchlist stays out. Hiding or rating one keeps the cards you've been
+ * Your recommendations, dealt in a varied order: a new deal on every load or switch
+ * of mode. Your watchlist stays out. Hiding or rating one keeps the cards you've been
  * through as they are and re-deals what's ahead. With nothing rated yet, well-known titles to
  * rate first.
  */
@@ -63,7 +63,7 @@ export function useDeal(data: Data, ratings: Map<string, Rating>, recs: Rec[]) {
     starting,
     /** Changes with every new deal. */
     key: `${mode}${deal.seed}`,
-    fresh(next: Mode = mode) {
+    fresh(next: Mode) {
       viewed.current = [];
       setMode(next);
       setDeal({ seed: newSeed(), seen: loadSeen() });

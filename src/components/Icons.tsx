@@ -66,12 +66,6 @@ export const UserIcon = (p: P) => (
 export const DownloadIcon = (p: P) => <Svg {...p}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Svg>;
 export const UploadIcon = (p: P) => <Svg {...p}><path d="M12 15.5V4M7 9l5-5 5 5M5 20h14" /></Svg>;
 
-export const PlanetIcon = (p: P) => (
-  <Svg {...p}>
-    <circle cx="12" cy="12" r="6" />
-    <path d="M17.6 8.6c2.9-1.3 4.8-1.5 5.2-.8.7 1.3-3.6 4.9-9.6 8.1s-11.3 4.8-12 3.5c-.4-.7.9-2.2 3.4-4.1" />
-  </Svg>
-);
 
 export const BookIcon = (p: P) => (
   <Svg {...p}>

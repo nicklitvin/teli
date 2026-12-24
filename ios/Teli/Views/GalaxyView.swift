@@ -28,8 +28,8 @@ final class Thumbs {
 /// The galaxy, Teli's home: every title on one map, similar ones together, your ratings lit up as
 /// constellations. Your picks sit in a row of cards at the bottom; swipe them and the map flies from
 /// one to the next. Under them, one row: search (whose results take the picks' place), filters and
-/// zoom. The filters narrow the cards and light up what matches on the map; they also hold Discover,
-/// Uncharted (flies you somewhere you've barely been) and how the map is drawn. Drag to pan, pinch to
+/// zoom. The filters narrow the cards and light up what matches on the map; they also choose between
+/// For you, Discover and Watched, and how the map is drawn. Drag to pan, pinch to
 /// zoom. Only things with a name showing can be tapped: a title's name (or its dot) opens it, a
 /// neighbourhood's name opens its card. Names hold their place while the map moves and new ones fade
 /// in once it settles.
@@ -87,15 +87,12 @@ struct GalaxyView: View {
     @State private var showFilters = false
     @State private var cam = Camera()
     @State private var flight: Flight?
-    @State private var lastHood: Int?
     @State private var dragLast: CGSize = .zero
     @State private var pinchLast: CGFloat = 1
     /// How far the zoom control has been dragged so far, while it's being dragged.
     @State private var zoomDrag: CGFloat?
     @State private var mapSize: CGSize = .zero
     @State private var targets = Targets()
-    /// The neighbourhood Uncharted just flew to: its name is outlined until you move on.
-    @State private var spotHood: Int?
     /// How much of the bottom of the map the search bar and cards cover.
     @State private var cover: CGFloat = 68
     @State private var query = ""
@@ -335,10 +332,10 @@ struct GalaxyView: View {
         let links = Self.constellations(rated.map(\.i), sky: sky)
         let byHood = Self.byHood(sky)
         let watchedOnly = self.watchedOnly
-        let focusHood = focusedHood ?? spotHood
+        let focusHood = focusedHood
         let selected = selectedTitle
         let bottom = cover
-        let pins = places.compactMap { $0 }
+        let pins = Array(places.compactMap { $0 }.prefix(Self.maxResults))
         let swiping = hop
         let targets = self.targets
         let still = !moving && flight == nil
@@ -558,7 +555,6 @@ struct GalaxyView: View {
     /// nearest, if several) or whose name it's on, else the neighbourhood whose name it's on.
     private func tap(_ p: CGPoint) {
         searchFocused = false
-        spotHood = nil
         func on(_ r: CGRect) -> Bool { !r.isEmpty && r.insetBy(dx: -6, dy: -6).contains(p) }
         var pick: Int?
         var best = Double.infinity
@@ -594,7 +590,7 @@ struct GalaxyView: View {
         source = s
         guard s != .watched, s != dealt else { return }
         dealt = s
-        freshPicks()
+        newDeal()
     }
 
     // MARK: Drawing
@@ -876,38 +872,6 @@ struct GalaxyView: View {
         }
     }
 
-    // MARK: Uncharted
-
-    /// A neighbourhood you've barely rated in, weighted by how many of your recommendations live there.
-    private func uncharted(size: CGSize) {
-        var ratedIn: [Int: Double] = [:]
-        for i in ratedIdx.map(\.i) { ratedIn[sky.hoodOf[i], default: 0] += 1 }
-        var pull: [Int: Double] = [:]
-        for (rank, r) in store.recommendations.prefix(400).enumerated() {
-            if let i = catalog.order(of: r.id), i < sky.count { pull[sky.hoodOf[i], default: 0] += 1 / (1 + Double(rank) / 40) }
-        }
-        let scored = sky.hoods.filter { $0.id != lastHood }
-            .map { h -> (SkyData.Hood, Double) in
-                // Split up so the Release compiler can type-check it in time.
-                let appeal: Double = store.ratings.isEmpty ? sqrt(Double(h.n)) : (pull[h.id] ?? 0.05)
-                let visited: Double = ratedIn[h.id] ?? 0
-                return (h, appeal / (1 + visited * 1.5))
-            }
-            .sorted { $0.1 > $1.1 }
-            .prefix(6)
-        var r = Double.random(in: 0..<max(1e-9, scored.reduce(0) { $0 + $1.1 }))
-        guard let hood = (scored.first { r -= $0.1; return r <= 0 } ?? scored.first)?.0 else { return }
-        lastHood = hood.id
-        // Just fly there, no card: its biggest patch, close enough in to read titles, its name outlined.
-        focus = nil
-        showFilters = false
-        searchFocused = false
-        takeoff?.cancel()
-        spotHood = hood.id
-        let p = hood.parts[0]
-        fly(to: CGPoint(x: p.x, y: p.y), span: min(0.12, max(0.03, p.r * 2.2)), size: size, bottom: cover)
-    }
-
     // MARK: Cards
 
     /// Everything that decides which cards are in the row, other than your ratings and lists.
@@ -922,7 +886,8 @@ struct GalaxyView: View {
     private var cardsKey: CardsKey {
         CardsKey(query: typed, type: type, picks: picks.filter { !$0.value.isEmpty }, source: source, seed: seed)
     }
-    private static let maxCards = 80
+    private static let maxResults = 80
+    private static let maxPicks = 300  // far more than anyone swipes through in one go
 
     /// Where a card's title sits on the map; nil for titles added by hand, which aren't on it.
     private func place(_ k: Int) -> Int? { places.indices.contains(k) ? places[k] : nil }
@@ -949,7 +914,7 @@ struct GalaxyView: View {
     }
 
     /// Picks in a new order.
-    private func freshPicks() {
+    private func newDeal() {
         browsed = []
         seed = UInt32.random(in: 0...UInt32.max)
     }
@@ -962,20 +927,20 @@ struct GalaxyView: View {
         let ratings = store.ratings
         let fits = { (t: Title) -> Bool in Self.matches(t, picks, type) }
         if !typed.isEmpty {
-            let found = SearchIndex.shared.search(typed, type: type, limit: narrowing > 0 || watchedOnly ? catalog.titles.count : Self.maxCards)
+            let found = SearchIndex.shared.search(typed, type: type, limit: narrowing > 0 || watchedOnly ? catalog.titles.count : Self.maxResults)
             let kept = found.filter { t in fits(t) && (!watchedOnly || ratings[t.id] != nil) }
-            return kept.prefix(Self.maxCards).map { Rec(title: $0, score: 0) }
+            return kept.prefix(Self.maxResults).map { Rec(title: $0, score: 0) }
         }
         if watchedOnly {
             let mine = store.data.reviews.sorted { $0.value.at > $1.value.at }.compactMap { catalog[$0.key] }
             return mine.filter(fits).map { Rec(title: $0, score: 0) }
         }
         let fresh = { (t: Title) -> Bool in ratings[t.id] == nil && !store.isDismissed(t.id) && !store.isSaved(t.id) }
-        var out = Array(feed.filter { fresh($0.title) && fits($0.title) }.prefix(Self.maxCards))
+        var out = Array(feed.filter { fresh($0.title) && fits($0.title) }.prefix(Self.maxPicks))
         // Discover stays new ground, however few match.
         if narrowing > 0 && source == .forYou {
             var have = Set(out.map(\.id))
-            for t in catalog.titles where out.count < Self.maxCards {
+            for t in catalog.titles where out.count < Self.maxPicks {
                 if fits(t) && fresh(t) && have.insert(t.id).inserted { out.append(Rec(title: t, score: 0)) }
             }
         }
@@ -993,7 +958,6 @@ struct GalaxyView: View {
         setCards()
         deckKey += 1
         focus = nil
-        spotHood = nil
         center(k, after: wait)
         deckID = at
     }
@@ -1050,7 +1014,6 @@ struct GalaxyView: View {
         takeoff?.cancel()
         let from = place(at)
         focus = nil
-        spotHood = nil
         at = k
         deckAt = Double(k)
         landed = place(k)
@@ -1075,7 +1038,6 @@ struct GalaxyView: View {
         if middle != at {
             at = middle
             landed = place(middle)
-            spotHood = nil
             reached()
         }
         guard cam.s > 0, mapSize != .zero, let a = place(k) ?? place(k + 1) else { return }
@@ -1167,7 +1129,10 @@ struct GalaxyView: View {
         } else if watchedOnly {
             endButton("\(cards.isEmpty ? "Nothing watched yet." : "That’s everything.") Back to For you", icon: "sparkles") { select(.forYou) }
         } else {
-            endButton("Fresh picks", icon: "arrow.clockwise") { freshPicks() }
+            Text("That’s all for now. Rate a few more to get new picks.")
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
         }
     }
 
@@ -1307,7 +1272,7 @@ struct GalaxyView: View {
         if n == 0 { return "No matches" }
         let count = n.formatted()
         if typed.isEmpty && watchedOnly { return "Show \(count) watched" }
-        let more = n >= Self.maxCards ? "+" : ""
+        let more = n >= (typed.isEmpty ? Self.maxPicks : Self.maxResults) ? "+" : ""
         let kind = typed.isEmpty ? "pick" : "result"
         return "Show \(count)\(more) \(kind)\(n == 1 ? "" : "s")"
     }
@@ -1423,25 +1388,14 @@ struct GalaxyView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    /// What the cards are, and ways to get new picks.
+    /// What the cards are.
     private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Show me")
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(Source.allCases) { s in sourceCard(s) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if !watchedOnly {
-                    HStack(spacing: 8) {
-                        actionPill("Fresh picks", icon: "arrow.clockwise") {
-                            freshPicks()
-                            showFilters = false
-                        }
-                        actionPill("Uncharted", icon: "globe.europe.africa.fill") { uncharted(size: mapSize) }
-                    }
-                }
+            HStack(spacing: 8) {
+                ForEach(Source.allCases) { s in sourceCard(s) }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 20)
         }
     }
@@ -1467,20 +1421,6 @@ struct GalaxyView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func actionPill(_ name: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).foregroundStyle(Theme.accentText)
-                Text(name)
-            }
-            .font(.system(size: 15, weight: .medium))
-            .frame(maxWidth: .infinity).frame(height: 44)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     /// How the map is drawn.
@@ -1617,7 +1557,7 @@ struct GalaxyView: View {
                 Circle().fill(color).frame(width: 26, height: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                    Text("\(total.formatted()) titles · \(mine.isEmpty ? "uncharted for you" : "you’ve rated \(mine.count)")")
+                    Text("\(total.formatted()) titles · \(mine.isEmpty ? "none rated yet" : "you’ve rated \(mine.count)")")
                         .font(.system(size: 12.5)).foregroundStyle(Theme.text2)
                 }
                 Spacer()

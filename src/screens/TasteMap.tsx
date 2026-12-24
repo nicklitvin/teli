@@ -6,12 +6,12 @@ import { NO_FILTER, VERDICTS, countVerdicts, filtering, passes, verdictSummary, 
 import { useDeal, type Mode } from '../lib/deal';
 import { recommend, type Rec } from '../lib/recommend';
 import { search } from '../lib/search';
-import { HAS_MAP, HOODS, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
+import { HAS_MAP, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
 import { useStore } from '../lib/store';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
-import { BookmarkIcon, CheckIcon, EyeSlashIcon, FilterIcon, PlanetIcon, PlusIcon, RefreshIcon, SparklesIcon, StarIcon, UserIcon, XIcon } from '../components/Icons';
+import { BookmarkIcon, CheckIcon, EyeSlashIcon, FilterIcon, PlusIcon, SparklesIcon, StarIcon, UserIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterGroups } from '../components/ReviewFilters';
 import { SkyMap, ZoomControl, type FlyTo, type Zoomer } from '../components/SkyMap';
@@ -19,10 +19,11 @@ import { Sheet } from '../components/Sheet';
 import { SkyDock, type DockHandle } from '../components/SkyDock';
 import { Screen, Segmented } from '../components/ui';
 
-const MAX_CARDS = 80;
+const MAX_RESULTS = 80;
+const MAX_PICKS = 300; // far more than anyone swipes through in one go
 /** What the row of cards holds. One at a time: your picks, picks from new ground, or what you've rated. */
 type Source = Mode | 'watched';
-const SOURCES: { value: Source; label: string; hint: string; Icon: typeof PlanetIcon }[] = [
+const SOURCES: { value: Source; label: string; hint: string; Icon: typeof StarIcon }[] = [
   { value: 'picks', label: 'For you', hint: 'From your ratings', Icon: SparklesIcon },
   { value: 'discover', label: 'Discover', hint: 'New ground', Icon: StarIcon },
   { value: 'watched', label: 'Watched', hint: 'What you’ve rated', Icon: CheckIcon },
@@ -113,7 +114,7 @@ type Focus = { kind: 'title'; i: number } | { kind: 'hood'; hood: Hood } | null;
  * ratings lit up as constellations. Your picks sit in a row of cards at the bottom; swipe them and
  * the map flies from one to the next. Under them, one row: search (whose results take the picks'
  * place), filters and zoom. The filters narrow the cards and light up what matches on the map; they
- * also hold Discover, Uncharted (flies you somewhere you've barely been) and how the map is drawn.
+ * also choose between For you, Discover and Watched, and how the map is drawn.
  * Only titles and neighbourhoods whose names are showing can be tapped.
  */
 export function TasteMap({ active, searchKey, onProfile }: { active: boolean; searchKey: number; onProfile: () => void }) {
@@ -131,7 +132,6 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
   const [focus, setFocus] = useState<Focus>(null);
   const [fly, setFly] = useState<FlyTo | null>(null);
   const zoomer = useRef<Zoomer | null>(null);
-  const lastHood = useRef<number | null>(null);
   const finder = useRef<DockHandle>(null);
   /** The title whose card is in the middle of the row. */
   const [hit, setHit] = useState<number | null>(null);
@@ -206,23 +206,23 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     const fits = (t: Title) => (!type || t.type === type) && matches(picks, t);
     const asRec = (title: Title): Rec => ({ title, score: 0 });
     if (typed) {
-      const found = search(typed, { type: type ?? undefined }, narrowing || watchedOnly ? CATALOG.length : MAX_CARDS);
+      const found = search(typed, { type: type ?? undefined }, narrowing || watchedOnly ? CATALOG.length : MAX_RESULTS);
       return found.filter((t) => {
         if (!fits(t)) return false;
         const r = ratings.get(t.id);
         return !watchedOnly || (!!r && passes(r, rf));
-      }).slice(0, MAX_CARDS).map(asRec);
+      }).slice(0, MAX_RESULTS).map(asRec);
     }
     if (watchedOnly) {
       return [...ratings.values()].filter((r) => passes(r, rf)).sort((a, b) => b.at - a.at)
         .map((r) => BY_ID.get(r.id)!).filter((t) => t && fits(t)).map(asRec);
     }
-    const out = feed.filter((r) => fits(r.title)).slice(0, MAX_CARDS);
+    const out = feed.filter((r) => fits(r.title)).slice(0, MAX_PICKS);
     // Discover stays new ground, however few match.
     if (looking && deal.mode === 'picks') {
       const have = new Set(out.map((r) => r.title.id));
       for (const t of CATALOG) {
-        if (out.length >= MAX_CARDS) break;
+        if (out.length >= MAX_PICKS) break;
         if (fits(t) && !have.has(t.id) && !ratings.has(t.id) && !dismissed.has(t.id) && !watch.has(t.id)) out.push(asRec(t));
       }
     }
@@ -239,41 +239,6 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     return [...kept, ...matching.filter((r) => !have.has(r.title.id))];
   }, [matching, dealKey]);
   const pins = useMemo(() => items.map((r) => ORDER.get(r.title.id)!), [items]);
-
-  // Somewhere new: a neighbourhood you've barely rated in, weighted by how many of your
-  // recommendations live there. With nothing rated yet, the bigger neighbourhoods.
-  const uncharted = () => {
-    const ratedIn = new Map<number, number>();
-    for (const id of ratings.keys()) {
-      const h = hoodOf(ORDER.get(id)!);
-      if (h) ratedIn.set(h.id, (ratedIn.get(h.id) ?? 0) + 1);
-    }
-    const pull = new Map<number, number>();
-    recs.slice(0, 400).forEach((r, rank) => {
-      const h = hoodOf(ORDER.get(r.title.id)!);
-      if (h) pull.set(h.id, (pull.get(h.id) ?? 0) + 1 / (1 + rank / 40));
-    });
-    const scored = HOODS.filter((h) => h.id !== lastHood.current)
-      .map((h) => ({ h, s: (ratings.size ? pull.get(h.id) ?? 0.05 : Math.sqrt(h.n)) / (1 + (ratedIn.get(h.id) ?? 0) * 1.5) }))
-      .sort((a, b) => b.s - a.s)
-      .slice(0, 6);
-    const total = scored.reduce((a, b) => a + b.s, 0);
-    let r = Math.random() * total;
-    const hood = (scored.find((x) => (r -= x.s) <= 0) ?? scored[0])?.h;
-    if (!hood) return;
-    lastHood.current = hood.id;
-    openHood(hood);
-  };
-
-  /** Opens a neighbourhood's card and flies to its biggest patch, close enough in to read titles. */
-  const openHood = (hood: Hood) => {
-    setQuery('');
-    setFilterOpen(false);
-    setFocus({ kind: 'hood', hood });
-    const p = hood.parts[0];
-    const span = Math.min(0.12, Math.max(0.03, p.r * 2.2));
-    goTo({ x: p.x, y: p.y, w: span, h: span });
-  };
 
   /** Titles to try in a group: your recommendations there first, then its best-known titles you haven't rated. */
   const suggest = (inGroup: (t: Title, i: number) => boolean): Title[] => {
@@ -301,7 +266,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     }
     setFocus(null);
   };
-  const count = `${items.length.toLocaleString()}${items.length >= MAX_CARDS && !(watchedOnly && !typed) ? '+' : ''}`;
+  const count = `${items.length.toLocaleString()}${(typed ? items.length >= MAX_RESULTS : !watchedOnly && items.length >= MAX_PICKS) ? '+' : ''}`;
   const kind = typed ? 'result' : watchedOnly ? 'watched' : 'pick';
 
   // The card: a tapped title wins, then a neighbourhood. Highlighting only changes the map.
@@ -360,7 +325,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
   ) : watchedOnly ? (
     <button className="deck-add" onClick={() => showSource('picks')}><span>{items.length ? 'That’s everything.' : 'Nothing watched yet.'} <b>Back to For you</b></span></button>
   ) : (
-    <button className="deck-add" onClick={() => deal.fresh()}><RefreshIcon size={16} /><b>Fresh picks</b></button>
+    <p className="deck-add"><span>That’s all for now. Rate a few more to get new picks.</span></p>
   );
   let card = null;
   if (focus?.kind === 'title') {
@@ -377,7 +342,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
           <span className="swatch" />
           <div>
             <strong>{hood.label}</strong>
-            <small>{hood.n.toLocaleString()} titles · {mine.length ? `you've rated ${mine.length}` : 'uncharted for you'}</small>
+            <small>{hood.n.toLocaleString()} titles · {mine.length ? `you've rated ${mine.length}` : 'none rated yet'}</small>
           </div>
           {mine.length > 0 && <VerdictMix n={n} />}
           <button className="icon-btn ghost" onClick={() => setFocus(null)} aria-label="Close"><XIcon size={14} /></button>
@@ -404,7 +369,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
           finder.current?.blur();
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
-          selected={focus?.kind === 'title' ? focus.i : focus ? null : hit} pins={pins.length ? pins : null} fly={fly} bottom={cover}
+          selected={focus?.kind === 'title' ? focus.i : focus ? null : hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
           watchedOnly={watchedOnly} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
           onHood={(h) => setFocus({ kind: 'hood', hood: h })} zoom={zoomer}
           onPick={(i) => {
@@ -473,12 +438,6 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
                     </button>
                   ))}
                 </div>
-                {!watchedOnly && (
-                  <div className="mode-actions">
-                    <button className="pill" onClick={() => { deal.fresh(); closeFilters(); }}><RefreshIcon size={16} /> Fresh picks</button>
-                    <button className="pill" onClick={uncharted}><PlanetIcon size={16} /> Uncharted</button>
-                  </div>
-                )}
               </section>
               {watchedOnly && <ReviewFilterGroups value={rf} onChange={setRf} />}
               <section aria-label="Type">
