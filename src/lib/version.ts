@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.14.0',
+    date: '2026-12-24',
+    items: [
+      'New filters: a clean sheet with colorful genre tiles, rows you swipe, and a button that says how many titles match',
+      'Cards you rate, save or hide stay in the row, so you can go back to them',
+      'Not interested is on every card, movies and shows, in searches too',
+    ],
+  },
+  {
     version: '1.13.0',
     date: '2026-12-24',
     items: [

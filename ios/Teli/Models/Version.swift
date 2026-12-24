@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.14.0", date: "2026-12-24", items: [
+            "New filters: a clean sheet with colorful genre tiles, rows you swipe, and a button that says how many titles match",
+            "Cards you rate, save or hide stay in the row, so you can go back to them",
+            "Not interested is on every card, movies and shows, in searches too",
+        ]),
         Note(version: "1.13.0", date: "2026-12-24", items: [
             "No more tabs: the Galaxy fills the whole screen, and your profile is a button in the top right",
         ]),

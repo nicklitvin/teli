@@ -28,7 +28,6 @@ export const CheckIcon = (p: P) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" 
 export const XIcon = (p: P) => <Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const ChevronLeft = (p: P) => <Svg {...p}><path d="M15 5l-7 7 7 7" /></Svg>;
 export const ChevronRight = (p: P) => <Svg {...p}><path d="M9 5l7 7-7 7" /></Svg>;
-export const ChevronDown = (p: P) => <Svg {...p}><path d="M5 9l7 7 7-7" /></Svg>;
 
 export const BookmarkIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
   <Svg {...p}><path d="M6 4h12v17l-6-4-6 4z" fill={filled ? 'currentColor' : 'none'} /></Svg>

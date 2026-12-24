@@ -62,17 +62,16 @@ export function useDeal(data: Data, ratings: Map<string, Rating>, recs: Rec[]) {
     /** Nothing rated yet: these are titles to rate, not picks. */
     starting,
     /** Changes with every new deal. */
-    key: `${starting}${mode}${deal.seed}`,
+    key: `${mode}${deal.seed}`,
     fresh(next: Mode = mode) {
       viewed.current = [];
       setMode(next);
       setDeal({ seed: newSeed(), seen: loadSeen() });
     },
-    /** You've swiped as far as the last of `cards`. */
-    reached(cards: string[]) {
-      if (!cards.length) return;
+    /** You've swiped as far as the last of `cards`, and are on `now`. */
+    reached(cards: string[], now: string) {
       viewed.current = cards;
-      markSeen(cards[cards.length - 1]);
+      markSeen(now);
     },
   };
 }
