@@ -37,7 +37,7 @@ in the target's Copy Bundle Resources.
 | `Models/FlightPath.swift` | The smooth way to fly between two spots on the map (as in `src/lib/flight.ts`) |
 | `Models/Version.swift` | Version number and patch notes (keep in step with `src/lib/version.ts`) |
 | `Views/AddTitleView.swift` | Add a title Teli doesn't have |
-| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters and zoom, with the profile button top right. The filter sheet holds Discover, Uncharted, fresh picks, type, genres, decades, themes, creators, seen / not seen, names and posters |
+| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters and zoom, with the profile button top right. The filter sheet holds For you / Discover / Watched, fresh picks, Uncharted, type, genres, decades, themes, creators, names and posters |
 | `Views/ProfileView.swift` | Logbook, filters, watchlist, stats (Swift Charts), hidden titles |
 | `Views/SettingsView.swift` | Name, export / import / reset (each confirmed), version and notes |
 | `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |

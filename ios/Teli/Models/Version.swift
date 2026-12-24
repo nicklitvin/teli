@@ -10,6 +10,10 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.15.0", date: "2026-12-24", items: [
+            "Filters start with one choice: For you, Discover or Watched. Only one is on at a time, and everything below narrows it",
+            "Each card shows which of the three you're looking at, and searching in Watched looks only through what you've rated",
+        ]),
         Note(version: "1.14.0", date: "2026-12-24", items: [
             "New filters: a clean sheet with colorful genre tiles, rows you swipe, and a button that says how many titles match",
             "Cards you rate, save or hide stay in the row, so you can go back to them",

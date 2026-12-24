@@ -20,7 +20,7 @@ export interface DockHandle {
  * searched for), then one row with the search field and `tools`. Swipe the cards and the map
  * flies from one title to the next, tied to your finger; tap the edge of the next card to step.
  */
-export function SkyDock({ ref, active, focusKey, covered, query, onQuery, items, dealKey, card, end, tools, onLand, onScrub }: {
+export function SkyDock({ ref, active, focusKey, covered, query, onQuery, placeholder, items, dealKey, card, end, tools, onLand, onScrub }: {
   ref: Ref<DockHandle>;
   active: boolean;
   /** Changes when another screen sends you here to search. */
@@ -29,6 +29,7 @@ export function SkyDock({ ref, active, focusKey, covered, query, onQuery, items,
   covered: boolean;
   query: string;
   onQuery: (q: string) => void;
+  placeholder: string;
   items: Rec[];
   /** Changes when `items` is a different set (not just one card fewer), so the row starts over. */
   dealKey: string;
@@ -169,7 +170,7 @@ export function SkyDock({ ref, active, focusKey, covered, query, onQuery, items,
       <div className="search-bar" role="search">
         <label className="search-field">
           <SearchIcon size={18} />
-          <input ref={input} type="search" placeholder="Search" aria-label="Search movies, shows, directors" value={query}
+          <input ref={input} type="search" placeholder={placeholder} aria-label="Search movies, shows, directors" value={query}
             onChange={(e) => onQuery(e.target.value)} onKeyDown={keys}
             enterKeyHint="search" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           {query.trim() && items.length > 0 && <span className="deck-count" aria-live="polite">{at + 1}/{items.length}</span>}

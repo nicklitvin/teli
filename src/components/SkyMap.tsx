@@ -42,7 +42,6 @@ const TITLE_SPAN = 0.03; // how much of the map to show around a title flown to
 const FADE_MS = 260; // how long a new name takes to fade in
 
 /** Which titles the map shows: everything, only what you've rated, or only what you haven't. */
-export type Show = 'all' | 'seen' | 'unseen';
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -93,13 +92,13 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * stars joined into constellations and your watchlist as rings. Drag to pan, pinch or scroll to
  * zoom. Neighbourhood names show when zoomed out, titles when zoomed in, and only named things can
  * be tapped: a title's name (or its dot) picks it, a neighbourhood's name opens it. With `names`
- * off, your own stars and watchlist rings are what you can tap. `show` narrows the dots to the
- * titles you've rated (`seen`, the indices of all of them) or the ones you haven't.
+ * off, your own stars and watchlist rings are what you can tap. `watchedOnly` leaves
+ * just the titles you've rated.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, show = 'all', names = true, posters = false, focusHood = null, pins = null, zoom }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, watchedOnly = false, names = true, posters = false, focusHood = null, pins = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
-  /** Every title you've rated, by map index, so `show: 'unseen'` can leave them out. */
+  /** Every title you've rated, by map index. */
   seen: Set<number>;
   watch: Set<string>;
   /** Only these titles stay bright; the rest fade back. */
@@ -111,7 +110,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   size: number;
   /** Pixels at the bottom covered by a card: labels stay out of it and flights centre above it. */
   bottom?: number;
-  show?: Show;
+  watchedOnly?: boolean;
   names?: boolean;
   /** A small poster beside each title's name (so fewer names fit). */
   posters?: boolean;
@@ -148,18 +147,18 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   }, [size]);
 
   const rated = useMemo(
-    () => (show === 'unseen' ? [] : [...ratings.values()].map((r) => ({ i: ORDER.get(r.id)!, r })).filter((x) => x.i !== undefined && x.i < size)),
-    [ratings, size, show],
+    () => [...ratings.values()].map((r) => ({ i: ORDER.get(r.id)!, r })).filter((x) => x.i !== undefined && x.i < size),
+    [ratings, size],
   );
   const links = useMemo(() => constellations(rated.map((x) => x.i)), [rated]);
   const watched = useMemo(
-    () => (show === 'seen' ? [] : [...watch].map((id) => ORDER.get(id)).filter((i): i is number => i !== undefined && i < size)),
-    [watch, size, show],
+    () => (watchedOnly ? [] : [...watch].map((id) => ORDER.get(id)).filter((i): i is number => i !== undefined && i < size)),
+    [watch, size, watchedOnly],
   );
 
   // Everything the draw call reads, kept in a ref so pointer handlers and animation see the latest.
-  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins });
-  state.current = { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins };
+  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins });
+  state.current = { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins };
   // What the last frame drew a name for, in screen pixels: these are all a tap can land on.
   // Names on screen and when each appeared, so they keep their place as you move (instead of
   // reshuffling every frame) and new ones fade in. While you're dragging, pinching, scrolling or
@@ -174,7 +173,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const c = cam.current;
     if (!el || !c.w || !c.s) return;
     const ctx = el.getContext('2d')!;
-    const { byHood, rated, links, watched, highlight, selected, bottom, show, seen, names, posters, focusHood, pins } = state.current;
+    const { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins } = state.current;
     const hit: typeof targets.current = { titles: [], hoods: [] };
     targets.current = hit;
     const now = performance.now();
@@ -214,16 +213,14 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     ctx.globalCompositeOperation = 'source-over';
 
     // Dots: well-known titles a little bigger, everything grows a bit as you zoom in. Showing only
-    // what you've seen leaves the dots out (your stars are drawn below); only what you haven't
-    // skips the ones you've rated.
-    for (const { h, ids } of show === 'seen' ? [] : byHood) {
+    // what you've seen leaves the dots out (your stars are drawn below).
+    for (const { h, ids } of watchedOnly ? [] : byHood) {
       ctx.fillStyle = h.color;
       for (const pass of highlight ? [0, 1] : [1]) {
         ctx.beginPath();
         ctx.globalAlpha = highlight ? (pass ? 0.95 : 0.08) : 0.55;
         for (const i of ids) {
           if (highlight && highlight.has(i) !== !!pass) continue;
-          if (show === 'unseen' && seen.has(i)) continue;
           const x = sx(sky.x[i]);
           const y = sy(sky.y[i]);
           if (x < -4 || y < -4 || x > c.w + 4 || y > c.h + 4) continue;
@@ -397,7 +394,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     }
     // Zoomed in: titles, your stars first (highlighted ones before the rest), then the best known.
     // Showing only what you've seen, your stars are named at any zoom.
-    const onlyMine = show === 'seen';
+    const onlyMine = watchedOnly;
     if (zoom > 3 || (onlyMine && rated.length)) {
       const titleAlpha = onlyMine ? 1 : Math.min(1, (zoom - 3) / 2);
       ctx.textAlign = 'left';
@@ -410,8 +407,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       for (const i of pins ?? []) queue(i, -4e9);
       for (const { i } of rated) queue(i, highlight && !highlight.has(i) ? -2e9 : -3e9);
       for (const i of was.titles.keys()) {
-        if (i >= sky.n || (highlight && !highlight.has(i)) || (show === 'unseen' && seen.has(i))) continue;
-        if (show === 'seen' && !seen.has(i)) continue;
+        if (i >= sky.n || (highlight && !highlight.has(i))) continue;
+        if (watchedOnly && !seen.has(i)) continue;
         queue(i, -1e9 + i);
       }
       if (!onlyMine) {
@@ -423,7 +420,6 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         for (let i = 0; i < sky.n && picks.length < 600; i++) {
           if (sky.x[i] < x0 || sky.x[i] > x1 || sky.y[i] < y0 || sky.y[i] > y1) continue;
           if (highlight && !highlight.has(i)) continue;
-          if (show === 'unseen' && seen.has(i)) continue;
           queue(i, i);
         }
       }
