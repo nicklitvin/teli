@@ -1,0 +1,59 @@
+# Takes the raw App Store screenshots in the iPhone simulator and keeps them as an artifact.
+# ios/listing/frame.mjs adds the captions and writes the ones the listing uses.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/ScreenshotTests/**'
+      - 'ios/screenshots.yml'
+      - 'ios/listing/demo-data.py'
+      - '.github/workflows/screenshots.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  shoot:
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 40
+    env:
+      DEVICE: iPhone 17 Pro Max # 6.9-inch, 1320 x 2868: the size the App Store asks for
+    steps:
+      - uses: actions/checkout@v5
+      - name: Boot the simulator
+        run: |
+          # Film posters are other people's artwork, so the listing shows Teli's own generated
+          # art: with the poster hosts out of reach, that's what the app draws.
+          echo '127.0.0.1 static.tvmaze.com thumb.wikimedia.org' | sudo tee -a /etc/hosts
+          xcrun simctl boot "$DEVICE"
+      - name: Build
+        working-directory: ios
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec screenshots.yml
+          xcodebuild build-for-testing -project Teli.xcodeproj -scheme TeliScreenshots \
+            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E 'error:' build.log; tail -40 build.log; exit 1; }
+      - name: Shoot
+        working-directory: ios
+        run: |
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          app=build/Build/Products/Debug-iphonesimulator/Teli.app
+          test -f "$app/PrivacyInfo.xcprivacy"
+          xcrun simctl install "$DEVICE" "$app"
+          support="$(xcrun simctl get_app_container "$DEVICE" com.nicklitvin.teli data)/Library/Application Support"
+          mkdir -p "$support"
+          python3 listing/demo-data.py "$support/teli-data.json"
+          xcodebuild test-without-building -project Teli.xcodeproj -scheme TeliScreenshots \
+            -destination "platform=iOS Simulator,name=$DEVICE" -derivedDataPath build \
+            -parallel-testing-enabled NO 2>&1 | tee test.log | grep -E 'error:|Test Case|TEST ' || true
+          ls -l /tmp/teli-shots
+          grep -q 'TEST EXECUTE SUCCEEDED' test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: /tmp/teli-shots

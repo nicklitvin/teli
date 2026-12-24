@@ -1,0 +1,58 @@
+# The App Store listing, from ios/listing. Run by .github/workflows/app-store.yml.
+default_platform(:ios)
+
+BUNDLE_ID = "com.nicklitvin.teli"
+LISTING = File.expand_path("../listing", __dir__)
+APP_VERSION = File.read(File.expand_path("../project.yml", __dir__))[/MARKETING_VERSION: "([^"]+)"/, 1]
+
+platform :ios do
+  before_all do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"), key_content: ENV.fetch("ASC_KEY_P8")
+    )
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(
+      key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"), key: ENV.fetch("ASC_KEY_P8")
+    )
+  end
+
+  desc "Show what App Store Connect has now. Changes nothing."
+  lane :status do
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("No app with bundle ID #{BUNDLE_ID} in App Store Connect") unless app
+    UI.message("Name: #{app.name}")
+    app.get_app_store_versions.each { |v| UI.message("Version #{v.version_string}: #{v.app_version_state || v.app_store_state}") }
+    Spaceship::ConnectAPI::Build.all(app_id: app.id, limit: 5, sort: "-uploadedDate").first(5).each do |b|
+      UI.message("Build #{b.app_version} (#{b.version}): #{b.processing_state}")
+    end
+  end
+
+  desc "Upload the listing as a draft. Never sends it to Apple for review."
+  lane :listing do
+    upload(submit_for_review: false)
+  end
+
+  desc "Upload the listing and send it, with the newest build, to App Review."
+  lane :submit do
+    upload(submit_for_review: true)
+  end
+
+  private_lane :upload do |options|
+    upload_to_app_store(
+      app_identifier: BUNDLE_ID,
+      app_version: APP_VERSION,
+      metadata_path: File.join(LISTING, "metadata"),
+      screenshots_path: File.join(LISTING, "screenshots"),
+      app_rating_config_path: File.join(LISTING, "age_rating.json"),
+      price_tier: 0,
+      skip_binary_upload: true,
+      overwrite_screenshots: true,
+      submit_for_review: options[:submit_for_review],
+      # Once Apple approves it, you press Release.
+      automatic_release: false,
+      submission_information: { add_id_info_uses_idfa: false },
+      # The API key can't check in-app purchases (there are none).
+      precheck_include_in_app_purchases: false,
+      force: true
+    )
+  end
+end

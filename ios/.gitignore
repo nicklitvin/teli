@@ -3,3 +3,5 @@ Teli/Info.plist
 DerivedData/
 build/
 xcuserdata/
+fastlane/README.md
+fastlane/report.xml

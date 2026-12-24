@@ -78,6 +78,14 @@ struct SettingsView: View {
                         Divider().overlay(Theme.border)
                         PatchNote(note: n, latest: i == 0)
                     }
+                    Divider().overlay(Theme.border)
+                    Link(destination: URL(string: "https://teli-beta.vercel.app/privacy.html")!) {
+                        row("hand.raised", "Privacy policy", "Nothing you save leaves this device", chevron: true)
+                    }
+                    Divider().overlay(Theme.border)
+                    Link(destination: URL(string: "https://teli-beta.vercel.app/support.html")!) {
+                        row("questionmark.circle", "Support", "Help, or report a problem", chevron: true)
+                    }
                 }
             }
         }
