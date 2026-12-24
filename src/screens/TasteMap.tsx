@@ -400,8 +400,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
         <p className="theater-empty">The map needs rebuilding: run <code>npm run map</code>.</p>
       )}
 
-      <button className="gear-btn" onClick={onSettings} aria-label="Settings"><GearIcon size={20} /></button>
-
       <div className="sky-bottom" style={keyboard ? { bottom: keyboard + 8 } : undefined}>
         <div className="sky-dock" ref={dock}>
           {card}
@@ -434,6 +432,8 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                   {filterCount > 0 && <b>{filterCount}</b>}
                 </button>
                 {HAS_MAP && <ZoomControl zoom={zoomer} out={zoomedIn} />}
+                {/* Steps aside while you search, to leave room for what you type. */}
+                {!query && <button className="dock-btn" onClick={onSettings} aria-label="Settings"><GearIcon size={20} /></button>}
               </>
             )} />
         </div>

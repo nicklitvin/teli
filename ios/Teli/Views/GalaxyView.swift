@@ -213,8 +213,8 @@ struct GalaxyView: View {
             .onChange(of: store.ratedCount) { deal(); refill() }
     }
 
-    /// The map fills the whole screen, under the status bar and home indicator; the cards, the row
-    /// under them and the settings button stay inside the safe area.
+    /// The map fills the whole screen, under the status bar and home indicator; the cards and the row
+    /// under them stay inside the safe area.
     private var layers: some View {
         GeometryReader { geo in
             let inset: EdgeInsets = geo.safeAreaInsets
@@ -230,7 +230,6 @@ struct GalaxyView: View {
                 }
                 dock(size: full, under: inset.bottom)
             }
-            .overlay(alignment: .topTrailing) { settingsButton }
             .onAppear {
                 resize(full)
                 settle()
@@ -272,14 +271,11 @@ struct GalaxyView: View {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
                 .background(Circle().fill(.regularMaterial))
                 .overlay(Circle().strokeBorder(Theme.border))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .padding(.top, 4)
-        .padding(.trailing, 16)
         .accessibilityLabel("Settings")
     }
 
@@ -768,8 +764,7 @@ struct GalaxyView: View {
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches.
-        // None go under the settings button, top right.
-        var boxes: [CGRect] = [CGRect(x: size.width - 66, y: 0, width: 66, height: top + 54)]
+        var boxes: [CGRect] = []
         func fits(_ r: CGRect) -> Bool {
             guard r.minX > 4, r.minY > top + 4, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }
@@ -1222,12 +1217,14 @@ struct GalaxyView: View {
         .buttonStyle(.plain)
     }
 
-    /// One row, in thumb's reach: search, filters, zoom.
+    /// One row, in thumb's reach: search, filters, zoom, settings.
     private func searchBar(size: CGSize) -> some View {
         HStack(spacing: 8) {
             searchField
             filterButton
             if sky.isReady { zoomControl(size: size) }
+            // Steps aside while you search, to leave room for what you type.
+            if query.isEmpty { settingsButton }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)

@@ -8,7 +8,7 @@ import { Settings } from './screens/Settings';
 import { TasteMap } from './screens/TasteMap';
 
 export default function App() {
-  // Settings, opened over the Galaxy from its top right corner.
+  // Settings, opened over the Galaxy from the row at the bottom.
   const [settings, setSettings] = useState(false);
 
   // Detail sheets form a stack so "More like this" can drill in and back out.

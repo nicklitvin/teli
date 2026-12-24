@@ -481,15 +481,9 @@ h1, h2, h3, p { margin: 0; }
 }
 .sky-bottom > * { pointer-events: auto; }
 .sky-stage { display: contents; }
-.gear-btn {
-  position: absolute; z-index: 2; top: calc(var(--safe-top) + 10px); right: var(--gutter); width: 44px; height: 44px; border-radius: 50%;
-  display: grid; place-items: center; color: #fff; background: rgba(12, 14, 34, 0.86); border: 1px solid var(--border-hi);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-}
-.gear-btn:active { background: var(--bg-3); }
 .sky-dock { display: flex; flex-direction: column; gap: 10px; }
 
-/* Search at the bottom of the map: a row of title cards, then search, filters and zoom in one row */
+/* Search at the bottom of the map: a row of title cards, then search, filters, zoom and settings in one row */
 .sky-dock .search-field, .dock-btn {
   height: 48px; background: rgba(12, 14, 34, 0.86); border: 1px solid var(--border-hi);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);

@@ -127,8 +127,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   zoom?: RefObject<Zoomer | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  // `corner`: the left and bottom edges of the settings button, top right, so names keep clear of it.
-  const cam = useRef({ x: 0.5, y: 0.5, s: 0, fit: 0, w: 0, h: 0, dpr: 1, corner: { x: Infinity, y: 0 } });
+  const cam = useRef({ x: 0.5, y: 0.5, s: 0, fit: 0, w: 0, h: 0, dpr: 1 });
   const frame = useRef(0);
   const anim = useRef(0);
   /** Where a swipe through search results wants the view; it trails just behind. */
@@ -343,7 +342,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
     // Labels in screen space, skipping any that would overlap one already placed. Each sits on a
     // dark pill or halo so it reads over bright patches.
-    const boxes: Box[] = c.corner.x < c.w ? [[c.corner.x - 6, 0, c.w, c.corner.y + 6]] : [];
+    const boxes: Box[] = [];
     const fits = (x: number, y: number, w: number, h: number) => {
       if (x < 4 || y < 44 || x + w > c.w - 4 || y + h > c.h - 4 - bottom) return false;
       if (boxes.some(([bx, by, bw, bh]) => x < bx + bw && x + w > bx && y < by + bh && y + h > by)) return false;
@@ -519,8 +518,6 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       if (!r.width || !r.height) return;
       const c = cam.current;
       c.dpr = Math.min(2, window.devicePixelRatio || 1);
-      const b = document.querySelector('.gear-btn')?.getBoundingClientRect();
-      if (b) c.corner = { x: b.left - r.left, y: b.bottom - r.top };
       c.w = r.width;
       c.h = r.height;
       el.width = Math.round(r.width * c.dpr);
