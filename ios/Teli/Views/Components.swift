@@ -199,42 +199,6 @@ struct FlowLayout: Layout {
     }
 }
 
-/// A big image card for lists: poster across the card, title and details over the bottom.
-struct TitleCard<Actions: View>: View {
-    let title: Title
-    var detail: String?
-    var review: Review?
-    @ViewBuilder var actions: () -> Actions
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            PosterView(title: title, px: 500, showTitle: false)
-                .frame(height: 220)
-                .frame(maxWidth: .infinity)
-            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-            HStack(alignment: .bottom, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title.title).font(.system(size: 20, weight: .bold)).foregroundStyle(.white).lineLimit(2)
-                    Text(detail ?? title.metaLine).font(.system(size: 13)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                if let review { VerdictBadge(review: review, large: true) }
-                actions()
-            }
-            .padding(16)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border))
-        .contentShape(Rectangle())
-    }
-}
-
-extension TitleCard where Actions == EmptyView {
-    init(title: Title, detail: String? = nil, review: Review? = nil) {
-        self.init(title: title, detail: detail, review: review, actions: { EmptyView() })
-    }
-}
-
 struct EmptyState: View {
     let icon: String
     let title: String
@@ -248,5 +212,41 @@ struct EmptyState: View {
         }
         .padding(.vertical, 40)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// A segmented control: a white pill slides to whichever is picked.
+struct PillPicker<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let label: (Value) -> String
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { o in
+                segment(o)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+    }
+
+    private func segment(_ o: Value) -> some View {
+        let on = o == selection
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) { selection = o }
+        } label: {
+            Text(label(o))
+                .font(.system(size: 15, weight: on ? .semibold : .medium))
+                .foregroundStyle(on ? Theme.onGlow : Theme.text2)
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .background {
+                    if on { Capsule().fill(Color.white).matchedGeometryEffect(id: "thumb", in: space) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

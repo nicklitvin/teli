@@ -20,11 +20,11 @@ struct TeliApp: App {
 /// App-wide navigation: pages opened over the Galaxy, and the title being rated or looked at.
 @Observable
 final class Router {
-    enum Page: Hashable { case profile }
+    enum Page: Hashable { case settings }
 
     struct Item: Identifiable, Hashable { let id: String }
 
-    /// Pages pushed over the Galaxy: your profile, and what it leads to.
+    /// Pages pushed over the Galaxy: settings, and what they lead to.
     var path = NavigationPath()
     /// The title whose rating sheet is open.
     var rating: Item?

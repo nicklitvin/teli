@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { Title } from '../types';
-import { GENRE_COLORS, metaLine } from '../lib/catalog';
+import { metaLine } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { useNav } from '../nav';
-import { ChartIcon, FilterIcon, SearchIcon, XIcon } from './Icons';
 import { Poster, VerdictBadge } from './Poster';
 
 /**
@@ -46,137 +45,6 @@ export function Segmented<T extends string>({ value, options, onChange }: {
   );
 }
 
-/**
- * Tabs for a list plus small tools: an optional stats panel, a filter panel (genre, plus an optional
- * extra choice and any `more` filter groups) and an optional search box. Each opens under the row
- * and the panel stays open while you pick; active filters stay visible as removable chips once it's
- * closed. `extra` puts more buttons in the row, after the stats button and before the filters.
- */
-export function ListTools<T extends string>({ tab, tabs, onTab, genre, genres, onGenre, query, onQuery, placeholder, option, more, stats, statsOpen = false, onStats, extra }: {
-  tab: T;
-  tabs: { value: T; label: string }[];
-  onTab: (t: T) => void;
-  genre: string | null;
-  genres: string[];
-  onGenre: (g: string | null) => void;
-  query?: string;
-  onQuery?: (q: string) => void;
-  placeholder?: string;
-  /** An extra single-choice filter shown above the genres. `initial` has no chip: it's what you get with none picked. */
-  option?: { label: string; value: string; initial: string; choices: { value: string; label: string }[]; onChange: (v: string) => void };
-  /** More filter groups shown above the genres, with their own removable chips. */
-  more?: { panel: ReactNode; chips: ReactNode; active: boolean; onClear: () => void };
-  /** Shown in a panel behind a chart button. */
-  stats?: ReactNode;
-  /** Whether the stats panel is open; the screen owns this, so its list can step aside and other buttons can close it. */
-  statsOpen?: boolean;
-  onStats?: (open: boolean) => void;
-  extra?: ReactNode;
-}) {
-  type Tool = 'search' | 'genre';
-  const [panel, setOpen] = useState<Tool | null>(null);
-  // One panel at a time: opening stats closes the filters or search, and the other way round.
-  const open = statsOpen && stats ? 'stats' : panel;
-  // Stats always cover the whole tab: while they're open, filters and search step aside (and come back after).
-  const paused = open === 'stats';
-  const optionOn = !!option && option.value !== option.initial;
-  const anyOn = !!genre || optionOn || !!more?.active;
-  const toggle = (k: Tool | 'stats') => {
-    if (k === 'stats') {
-      setOpen(null);
-      onStats?.(!statsOpen);
-      return;
-    }
-    if (statsOpen) onStats?.(false);
-    setOpen(open === k ? null : k);
-  };
-  const clearAll = () => {
-    onGenre(null);
-    if (option) option.onChange(option.initial);
-    more?.onClear();
-  };
-  return (
-    <div className="tools">
-      <div className="tools-row">
-        <Segmented<T> value={tab} options={tabs} onChange={onTab} />
-        {stats && (
-          <button className={`icon-btn tool ${open === 'stats' ? 'on' : ''}`} onClick={() => toggle('stats')}
-            aria-expanded={open === 'stats'} aria-label="Stats">
-            <ChartIcon size={17} />
-          </button>
-        )}
-        {extra}
-        <button className={`icon-btn tool ${open === 'genre' || (anyOn && !paused) ? 'on' : ''}`} onClick={() => toggle('genre')}
-          disabled={paused} aria-expanded={open === 'genre'} aria-label={paused ? 'Filters (not used by stats)' : 'Filters'}>
-          <FilterIcon size={17} />
-        </button>
-        {onQuery && (
-          <button className={`icon-btn tool ${open === 'search' || (query && !paused) ? 'on' : ''}`} onClick={() => toggle('search')}
-            disabled={paused} aria-expanded={open === 'search'} aria-label={paused ? 'Search (not used by stats)' : 'Search this list'}>
-            <SearchIcon size={17} />
-          </button>
-        )}
-      </div>
-      {onQuery && !paused && (open === 'search' || query) && (
-        <label className="search-field slim">
-          <SearchIcon size={16} />
-          <input type="search" autoFocus value={query} placeholder={placeholder ?? 'Search'} onChange={(e) => onQuery(e.target.value)}
-            enterKeyHint="search" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
-          {query && (
-            <button className="clear-btn" onClick={() => onQuery('')} aria-label="Clear"><XIcon size={12} strokeWidth={3} /></button>
-          )}
-        </label>
-      )}
-      {open === 'stats' && stats}
-      {open === 'genre' ? (
-        <div className="filter-panel">
-          <div className="filter-head">
-            <p className="filter-title">Filters</p>
-            {anyOn && <button className="filter-clear" onClick={clearAll}>Clear all</button>}
-          </div>
-          {option && (
-            <div className="filter-group" role="group" aria-label={option.label}>
-              <p className="filter-label">{option.label}</p>
-              <div className="genre-wrap">
-                {option.choices.filter((c) => c.value !== option.initial).map((c) => (
-                  <button key={c.value} className={`chip toggle any ${option.value === c.value ? 'on' : ''}`}
-                    onClick={() => option.onChange(option.value === c.value ? option.initial : c.value)} aria-pressed={option.value === c.value}>{c.label}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {more?.panel}
-          <div className="filter-group" role="group" aria-label="Genres">
-            <p className="filter-label">Genre</p>
-            <div className="genre-wrap">
-              {genres.map((g) => (
-                <button key={g} className={`chip toggle ${genre === g ? 'on' : ''}`} style={{ ['--c' as string]: GENRE_COLORS[g] }}
-                  onClick={() => onGenre(genre === g ? null : g)} aria-pressed={genre === g}>{g}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : anyOn && !paused && (
-        <div className="genre-wrap">
-          {option && optionOn && (
-            <button className="chip removable" style={{ ['--c' as string]: 'var(--accent-2)' }} onClick={() => option.onChange(option.initial)}
-              aria-label={`Remove ${option.label} filter`}>
-              {option.choices.find((c) => c.value === option.value)?.label} <XIcon size={12} strokeWidth={3} />
-            </button>
-          )}
-          {more?.active && more.chips}
-          {genre && (
-            <button className="chip removable" style={{ ['--c' as string]: GENRE_COLORS[genre] }} onClick={() => onGenre(null)}
-              aria-label={`Remove ${genre} filter`}>
-              {genre} <XIcon size={12} strokeWidth={3} />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function SectionHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
     <div className="section-header">
@@ -198,7 +66,7 @@ export function TitleRow({ t, detail, accessory, actions, readOnly }: {
   detail?: ReactNode;
   accessory?: ReactNode;
   actions?: ReactNode;
-  /** Not a link to the title page (e.g. inside the profile sheet). */
+  /** Not a link to the title page (e.g. inside a sheet). */
   readOnly?: boolean;
 }) {
   const { ratings } = useStore();

@@ -1,6 +1,5 @@
 import type { Verdict } from '../types';
 import { VERDICTS, VERDICT_LABEL, type ReviewFilter } from '../lib/rating';
-import { XIcon } from './Icons';
 
 const COLOR: Record<Verdict, string> = { good: 'var(--liked)', ok: 'var(--fine)', bad: 'var(--disliked)', dnf: 'var(--quit)' };
 
@@ -24,25 +23,5 @@ export function ReviewFilterGroups({ value, onChange }: { value: ReviewFilter; o
         </button>
       </div>
     </div>
-  );
-}
-
-/** The active rating filters as removable chips. */
-export function ReviewFilterChips({ value, onChange }: { value: ReviewFilter; onChange: (f: ReviewFilter) => void }) {
-  return (
-    <>
-      {value.verdicts.map((v) => (
-        <button key={v} className="chip removable" style={{ ['--c' as string]: COLOR[v] }} aria-label={`Remove ${VERDICT_LABEL[v]} filter`}
-          onClick={() => onChange({ ...value, verdicts: value.verdicts.filter((x) => x !== v) })}>
-          {VERDICT_LABEL[v]} <XIcon size={12} strokeWidth={3} />
-        </button>
-      ))}
-      {value.again && (
-        <button className="chip removable" style={{ ['--c' as string]: 'var(--accent-2)' }} aria-label="Remove would watch again filter"
-          onClick={() => onChange({ ...value, again: false })}>
-          Would watch again <XIcon size={12} strokeWidth={3} />
-        </button>
-      )}
-    </>
   );
 }

@@ -1,12 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings, in place of the logbook: your name, backups (import and reset
-/// ask first), hidden titles, and the version with what's new.
+/// Settings, opened by the gear: your stats, backups (import and reset ask
+/// first), hidden titles, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
-    @AppStorage("teli.name") private var name = ""
+    /// Which of your ratings the stats cover; nil is all of them.
+    @State private var type: MediaType?
     @State private var importing = false
     @State private var pendingImport: (data: AppData, name: String)?
     @State private var confirmReset = false
@@ -14,26 +15,41 @@ struct SettingsView: View {
     @State private var exportURL: URL?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            label("You")
-            group {
-                HStack {
-                    Image(systemName: "person").foregroundStyle(Theme.accentText).frame(width: 24)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Your name").font(.system(size: 15, weight: .semibold))
-                        Text("Titles your logbook").font(.system(size: 12)).foregroundStyle(Theme.text2)
-                    }
-                    TextField("Add a name", text: $name)
-                        .multilineTextAlignment(.trailing)
-                        .textContentType(.nickname)
-                        .onChange(of: name) { if name.count > 40 { name = String(name.prefix(40)) } }
-                }
-                .padding(14)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PillPicker(options: [nil, .movie, .tv], selection: $type) { (m: MediaType?) in m?.plural ?? "All" }
+                    .padding(.top, 8).padding(.bottom, 14)
+                stats
+                options
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+        }
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.bg, for: .navigationBar)
+    }
 
+    private func counts(_ m: MediaType?) -> Bool { type == nil || m == type }
+
+    private var stats: some View {
+        let rated: [Rating] = store.ratings.values.filter { counts($0.type) }
+        let waiting: [String] = store.data.watchlist.filter { counts(Catalog.shared[$0]?.type) }
+        return StatsView(rated: rated, saved: waiting.map { store.data.saved[$0] ?? 0 }, noun: type?.noun ?? "titles")
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading, spacing: 8) {
             label("Your data")
             group {
                 VStack(spacing: 0) {
+                    if let next = store.pendingIds.first {
+                        Button { router.rate(next) } label: {
+                            row("arrow.clockwise", "\(store.pendingIds.count) to review", "Carried over from the old rankings", chevron: true)
+                        }
+                        Divider().overlay(Theme.border)
+                    }
                     if let exportURL {
                         ShareLink(item: exportURL) { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
                     } else {
@@ -167,5 +183,36 @@ private struct PatchNote: View {
         }
         .padding(14)
         .onAppear { open = latest }
+    }
+}
+
+/// Route to the list of titles you marked not interested.
+struct HiddenTitles: Hashable {}
+
+struct HiddenTitlesView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        List {
+            if store.data.dismissed.isEmpty {
+                Text("Nothing hidden. Titles you mark Not interested show up here.").foregroundStyle(Theme.text2)
+            }
+            ForEach(store.data.dismissed, id: \.self) { id in
+                if let t = Catalog.shared[id] {
+                    HStack {
+                        PosterView(title: t, px: 120, showTitle: false).frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading) {
+                            Text(t.title).font(.system(size: 15, weight: .semibold))
+                            Text(t.metaLine).font(.system(size: 12)).foregroundStyle(Theme.text2)
+                        }
+                        Spacer()
+                        Button("Show again") { store.toggleDismissed(id) }.font(.system(size: 13, weight: .semibold))
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg)
+        .navigationTitle("Not interested")
     }
 }

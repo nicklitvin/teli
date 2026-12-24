@@ -57,7 +57,7 @@ export function sanitize(x: unknown): Data {
       });
     }
   } else if (src.ranks && typeof src.ranks === 'object') {
-    // Best ranked gets the latest time, so the logbook keeps the old order.
+    // Best ranked gets the latest time, so sorting by recent keeps the old order.
     let at = Date.now();
     for (const type of ['movie', 'tv']) {
       for (const [s, verdict] of Object.entries(OLD_VERDICT)) {

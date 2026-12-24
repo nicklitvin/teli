@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref, useState } from 'react';
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref, useState } from 'react';
 import { ORDER } from '../lib/catalog';
 import type { Rec } from '../lib/recommend';
 import { SearchIcon, XIcon } from './Icons';
@@ -20,11 +20,9 @@ export interface DockHandle {
  * searched for), then one row with the search field and `tools`. Swipe the cards and the map
  * flies from one title to the next, tied to your finger; tap the edge of the next card to step.
  */
-export function SkyDock({ ref, active, focusKey, covered, query, onQuery, placeholder, items, dealKey, card, end, tools, onLand, onScrub }: {
+export function SkyDock({ ref, active, covered, query, onQuery, placeholder, items, dealKey, card, end, tools, onLand, onScrub }: {
   ref: Ref<DockHandle>;
   active: boolean;
-  /** Changes when another screen sends you here to search. */
-  focusKey: number;
   /** Another card is up, so the row steps aside until it closes. */
   covered: boolean;
   query: string;
@@ -99,10 +97,6 @@ export function SkyDock({ ref, active, focusKey, covered, query, onQuery, placeh
   useLayoutEffect(() => {
     if (!covered && active && deck.current) deck.current.scrollLeft = pos.current * pitch();
   }, [covered, active]);
-
-  useEffect(() => {
-    if (focusKey) input.current?.focus();
-  }, [focusKey]);
 
   useImperativeHandle(ref, () => ({
     blur() {

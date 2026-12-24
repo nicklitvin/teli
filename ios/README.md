@@ -27,7 +27,7 @@ in the target's Copy Bundle Resources.
 
 | | |
 |---|---|
-| `TeliApp.swift` | App entry, the router for the profile page and the rate and detail sheets, toasts |
+| `TeliApp.swift` | App entry, the router for the settings page and the rate and detail sheets, toasts |
 | `Models/Models.swift` | Title, Review (with its note), Rating, AppData (the backup format), Rec |
 | `Models/Catalog.swift` | Loads the library, posters and merged ids; poster URLs (Wikimedia thumbnail widths, TVmaze) |
 | `Models/Store.swift` | Your data, saved as JSON in Application Support; rate (good, ok, bad, didn't finish), watchlist, hide, notes, import/export |
@@ -37,9 +37,9 @@ in the target's Copy Bundle Resources.
 | `Models/FlightPath.swift` | The smooth way to fly between two spots on the map (as in `src/lib/flight.ts`) |
 | `Models/Version.swift` | Version number and patch notes (keep in step with `src/lib/version.ts`) |
 | `Views/AddTitleView.swift` | Add a title Teli doesn't have |
-| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters and zoom, with the profile button top right. The filter sheet holds For you / Discover / Watched, type, genres, decades, themes, creators, names and posters |
-| `Views/ProfileView.swift` | Logbook, filters, watchlist, stats (Swift Charts), hidden titles |
-| `Views/SettingsView.swift` | Name, export / import / reset (each confirmed), version and notes |
+| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters and zoom, with the settings gear top right. The filter sheet holds For you / Discover / Watched / Saved, sort and rating, type, genres, decades, themes, creators, names and posters |
+| `Views/StatsView.swift` | Your stats (Swift Charts), shown on top of Settings |
+| `Views/SettingsView.swift` | Your stats, hidden titles, export / import / reset (each confirmed), version and notes |
 | `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |
 
 ## Library updates

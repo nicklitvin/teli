@@ -2,16 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import type { MediaType, Title, Verdict } from '../types';
 import { BY_ID, CATALOG, GENRE_COLORS, ORDER, metaLine } from '../lib/catalog';
-import { NO_FILTER, VERDICTS, countVerdicts, filtering, passes, verdictSummary, type ReviewFilter } from '../lib/rating';
+import { NO_FILTER, VERDICTS, byVerdict, countVerdicts, filtering, passes, verdictSummary, type ReviewFilter } from '../lib/rating';
 import { useDeal, type Mode } from '../lib/deal';
 import { recommend, type Rec } from '../lib/recommend';
-import { search } from '../lib/search';
+import { normalize, search } from '../lib/search';
 import { HAS_MAP, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
 import { useStore } from '../lib/store';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
-import { BookmarkIcon, CheckIcon, EyeSlashIcon, FilterIcon, PlusIcon, SparklesIcon, StarIcon, UserIcon, XIcon } from '../components/Icons';
+import { BookmarkIcon, CheckIcon, EyeSlashIcon, FilterIcon, GearIcon, PlusIcon, SparklesIcon, StarIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterGroups } from '../components/ReviewFilters';
 import { SkyMap, ZoomControl, type FlyTo, type Zoomer } from '../components/SkyMap';
@@ -21,13 +21,20 @@ import { Screen, Segmented } from '../components/ui';
 
 const MAX_RESULTS = 80;
 const MAX_PICKS = 300; // far more than anyone swipes through in one go
-/** What the row of cards holds. One at a time: your picks, picks from new ground, or what you've rated. */
-type Source = Mode | 'watched';
+/** What the row of cards holds. One at a time: your picks, picks from new ground, what you've rated or what you've saved. */
+type Source = Mode | 'watched' | 'saved';
 const SOURCES: { value: Source; label: string; hint: string; Icon: typeof StarIcon }[] = [
   { value: 'picks', label: 'For you', hint: 'From your ratings', Icon: SparklesIcon },
   { value: 'discover', label: 'Discover', hint: 'New ground', Icon: StarIcon },
   { value: 'watched', label: 'Watched', hint: 'What you’ve rated', Icon: CheckIcon },
+  { value: 'saved', label: 'Saved', hint: 'Your watchlist', Icon: BookmarkIcon },
 ];
+/** The order of what you've watched or saved. */
+type Sort = 'new' | 'old' | 'best';
+const SORTS: { value: Sort; label: string }[] = [{ value: 'new', label: 'Recent' }, { value: 'old', label: 'Oldest' }, { value: 'best', label: 'Best' }];
+const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, {
+  month: 'short', day: 'numeric', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+});
 const TYPES: { value: MediaType | 'all'; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'movie', label: 'Movies' }, { value: 'tv', label: 'Shows' }];
 
 const DECADES = [...UNIVERSE.decades].reverse();
@@ -114,17 +121,19 @@ type Focus = { kind: 'title'; i: number } | { kind: 'hood'; hood: Hood } | null;
  * ratings lit up as constellations. Your picks sit in a row of cards at the bottom; swipe them and
  * the map flies from one to the next. Under them, one row: search (whose results take the picks'
  * place), filters and zoom. The filters narrow the cards and light up what matches on the map; they
- * also choose between For you, Discover and Watched, and how the map is drawn.
+ * also choose between For you, Discover, Watched and Saved, and how the map is drawn.
  * Only titles and neighbourhoods whose names are showing can be tapped.
  */
-export function TasteMap({ active, searchKey, onProfile }: { active: boolean; searchKey: number; onProfile: () => void }) {
+export function TasteMap({ active, onSettings }: { active: boolean; onSettings: () => void }) {
   const { data, ratings, toggleWatchlist, toggleDismissed } = useStore();
   const nav = useNav();
   syncSky();
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
   const [type, setType] = useState<MediaType | null>(null);
-  /** The cards and map hold only what you've rated, instead of your picks. */
-  const [watchedOnly, setWatchedOnly] = useState(false);
+  /** The cards hold what you've rated (with only those on the map) or saved, instead of your picks. */
+  const [own, setOwn] = useState<'watched' | 'saved' | null>(null);
+  const watchedOnly = own === 'watched';
+  const [sort, setSort] = useState<Sort>('new');
   const [rf, setRf] = useState<ReviewFilter>(NO_FILTER);
   const [zoomedIn, setZoomedIn] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -180,7 +189,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
 
   // The highlighted titles, by their place on the map.
   const picked = pickList(picks);
-  const source: Source = watchedOnly ? 'watched' : deal.mode;
+  const source: Source = own ?? deal.mode;
   const looking = picked.length > 0 || !!type;
   // Clearing what narrows the cards leaves what they are (picks, Discover or Watched) alone.
   const narrowing = picked.length + (type ? 1 : 0) + rf.verdicts.length + (rf.again ? 1 : 0);
@@ -207,16 +216,22 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     const fits = (t: Title) => (!type || t.type === type) && matches(picks, t);
     const asRec = (title: Title): Rec => ({ title, score: 0 });
     if (typed) {
-      const found = search(typed, { type: type ?? undefined }, narrowing || watchedOnly ? CATALOG.length : MAX_RESULTS);
-      return found.filter((t) => {
-        if (!fits(t)) return false;
+      const found = search(typed, { type: type ?? undefined }, narrowing || own ? CATALOG.length : MAX_RESULTS);
+      // Words in your own notes count too, among what you've watched.
+      const q = normalize(typed);
+      const noted = watchedOnly ? [...ratings.values()].filter((r) => r.note && normalize(r.note).includes(q)).map((r) => BY_ID.get(r.id)!) : [];
+      return [...new Set([...found, ...noted])].filter((t) => {
+        if (!t || !fits(t)) return false;
         const r = ratings.get(t.id);
-        return !watchedOnly || (!!r && passes(r, rf));
+        return own === 'saved' ? watch.has(t.id) : !watchedOnly || (!!r && passes(r, rf));
       }).slice(0, MAX_RESULTS).map(asRec);
     }
-    if (watchedOnly) {
-      return [...ratings.values()].filter((r) => passes(r, rf)).sort((a, b) => b.at - a.at)
-        .map((r) => BY_ID.get(r.id)!).filter((t) => t && fits(t)).map(asRec);
+    if (own) {
+      const at = (id: string) => (watchedOnly ? ratings.get(id)!.at : data.saved[id] ?? 0);
+      const ids = watchedOnly ? [...ratings.values()].filter((r) => passes(r, rf)).map((r) => r.id) : data.watchlist;
+      return [...ids]
+        .sort((a, b) => (sort === 'old' ? at(a) - at(b) : watchedOnly && sort === 'best' ? byVerdict(ratings.get(a)!, ratings.get(b)!) : at(b) - at(a)))
+        .map((id) => BY_ID.get(id)!).filter((t) => t && fits(t)).map(asRec);
     }
     const out = feed.filter((r) => fits(r.title)).slice(0, MAX_PICKS);
     // Discover stays new ground, however few match.
@@ -229,8 +244,8 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     }
     return out;
     // Titles you add join the catalog, so search again when one is added.
-  }, [typed, type, picks, watchedOnly, rf, deal.mode, ratings, feed, dismissed, watch, data.custom.length]);
-  const dealKey = JSON.stringify([typed, type, picks, rf, watchedOnly ? 'watched' : typed ? '' : deal.key]);
+  }, [typed, type, picks, own, sort, rf, deal.mode, ratings, feed, dismissed, watch, data.saved, data.custom.length]);
+  const dealKey = JSON.stringify([typed, type, picks, rf, own ? `${own}${typed ? '' : sort}` : typed ? '' : deal.key]);
   // Whatever you've swiped to stays where it is, even once you've rated, saved or hidden it; only
   // the cards you haven't reached yet change. Kept for each set, to come back to after a search.
   const reached = useRef(new Map<string, { cards: Rec[]; typed: boolean }>());
@@ -258,17 +273,17 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     setPicks(NO_PICKS);
     setType(null);
   };
-  /** Your place in your picks is kept while you look at what you've watched. */
+  /** Your place in your picks is kept while you look at what you've watched or saved. */
   const showSource = (v: Source) => {
-    setWatchedOnly(v === 'watched');
-    if (v !== 'watched') {
-      setRf(NO_FILTER);
-      if (v !== deal.mode) deal.fresh(v);
-    }
+    const mine = v === 'watched' || v === 'saved';
+    setOwn(mine ? v : null);
+    if (v !== 'watched') setRf(NO_FILTER);
+    if (v === 'saved' && sort === 'best') setSort('new');
+    if (!mine && v !== deal.mode) deal.fresh(v);
     setFocus(null);
   };
-  const count = `${items.length.toLocaleString()}${(typed ? items.length >= MAX_RESULTS : !watchedOnly && items.length >= MAX_PICKS) ? '+' : ''}`;
-  const kind = typed ? 'result' : watchedOnly ? 'watched' : 'pick';
+  const count = `${items.length.toLocaleString()}${(typed ? items.length >= MAX_RESULTS : !own && items.length >= MAX_PICKS) ? '+' : ''}`;
+  const kind = typed ? 'result' : own ?? 'pick';
 
   // The card: a tapped title wins, then a neighbourhood. Highlighting only changes the map.
   /** A title's card: in the row, or (with a way to close it) from a tap on the map. */
@@ -280,8 +295,10 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     const inRow = !typed && !onClose;
     const why = hidden ? 'Not interested' : frontier?.length ? `New to you: ${frontier.join(', ')}${close ? ', but close to things you love' : ''}`
       : because ? `Because you liked ${because.title}`
-        : !inRow ? null : watchedOnly ? 'Watched' : deal.starting ? 'Seen it? Rate it to get your first picks' : 'Matches your filters';
-    // The same icon as in the filters, so each card says which of the three you're looking at.
+        : !inRow ? null
+          : watchedOnly ? (!r ? 'Not rated' : r.pending ? 'Needs a quick review' : [shortDate(r.at), r.note && `“${r.note}”`].filter(Boolean).join(' · '))
+          : own ? (r ? 'Watched' : !saved ? 'Removed' : data.saved[t.id] ? `Saved ${shortDate(data.saved[t.id])}` : 'Saved') : deal.starting ? 'Seen it? Rate it to get your first picks' : 'Matches your filters';
+    // The same icon as in the filters, so each card says which of them you're looking at.
     const Icon = !hidden && inRow ? SOURCES.find((x) => x.value === source)!.Icon : null;
     return (
       <div className={`sky-card title-card ${hidden ? 'hid' : ''}`} key={t.id}>
@@ -323,8 +340,8 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
     </button>
   ) : !items.length && narrowing ? (
     <button className="deck-add" onClick={clearFilters}><span>Nothing matches. <b>Clear filters</b></span></button>
-  ) : watchedOnly ? (
-    <button className="deck-add" onClick={() => showSource('picks')}><span>{items.length ? 'That’s everything.' : 'Nothing watched yet.'} <b>Back to For you</b></span></button>
+  ) : own ? (
+    <button className="deck-add" onClick={() => showSource('picks')}><span>{items.length ? 'That’s everything.' : `Nothing ${own} yet.`} <b>Back to For you</b></span></button>
   ) : (
     <p className="deck-add"><span>That’s all for now. Rate a few more to get new picks.</span></p>
   );
@@ -383,13 +400,13 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
         <p className="theater-empty">The map needs rebuilding: run <code>npm run map</code>.</p>
       )}
 
-      <button className="profile-btn" onClick={onProfile} aria-label="Profile"><UserIcon size={20} /></button>
+      <button className="gear-btn" onClick={onSettings} aria-label="Settings"><GearIcon size={20} /></button>
 
       <div className="sky-bottom" style={keyboard ? { bottom: keyboard + 8 } : undefined}>
         <div className="sky-dock" ref={dock}>
           {card}
-          <SkyDock ref={finder} active={active} focusKey={searchKey} covered={!!focus} query={query} items={items} dealKey={dealKey}
-            placeholder={watchedOnly ? 'Search watched' : 'Search'}
+          <SkyDock ref={finder} active={active} covered={!!focus} query={query} items={items} dealKey={dealKey}
+            placeholder={own ? `Search ${own}` : 'Search'}
             card={(r) => titleCard(r)} end={end}
             onQuery={(q) => {
               setQuery(q);
@@ -403,7 +420,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
               const cards = items.slice(0, far);
               for (const [key, set] of reached.current) if (set.typed) reached.current.delete(key);
               reached.current.set(dealKey, { cards, typed: !!typed });
-              if (!typed && !watchedOnly) deal.reached(cards.map((r) => r.title.id), items[k].title.id);
+              if (!typed && !own) deal.reached(cards.map((r) => r.title.id), items[k].title.id);
               if (!jump) return;
               setFocus(null);
               goToTitle(pins[k]);
@@ -426,7 +443,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
           <div className="filters">
             <header className="filters-head">
               <h2>Filters</h2>
-              {filterCount > 0 && <button className="filters-reset" onClick={() => { clearFilters(); showSource('picks'); }}>Reset</button>}
+              {filterCount > 0 && <button className="filters-reset" onClick={() => { clearFilters(); setSort('new'); showSource('picks'); }}>Reset</button>}
               <button className="icon-btn" onClick={closeFilters} aria-label="Close filters"><XIcon size={15} strokeWidth={2.6} /></button>
             </header>
             <div className="filters-body">
@@ -440,6 +457,12 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
                   ))}
                 </div>
               </section>
+              {own && (
+                <section aria-label="Sort">
+                  <h3>Sort</h3>
+                  <Segmented<Sort> value={sort} options={watchedOnly ? SORTS : SORTS.slice(0, 2)} onChange={(v) => { setSort(v); setFocus(null); }} />
+                </section>
+              )}
               {watchedOnly && <ReviewFilterGroups value={rf} onChange={setRf} />}
               <section aria-label="Type">
                 <h3>Type</h3>
@@ -480,7 +503,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
               </section>
             </div>
             <footer className="filters-foot">
-              <button onClick={closeFilters} aria-live="polite">{items.length ? `Show ${count} ${kind}${kind !== 'watched' && items.length > 1 ? 's' : ''}` : 'No matches'}</button>
+              <button onClick={closeFilters} aria-live="polite">{items.length ? `Show ${count} ${kind}${!(own && !typed) && items.length > 1 ? 's' : ''}` : 'No matches'}</button>
             </footer>
           </div>
         </Sheet>, document.body)}

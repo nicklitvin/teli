@@ -30,7 +30,7 @@ export function RateFlow({ ids, intro = false, onClose }: { ids: string[]; intro
     if (i + 1 < ids.length) return setI(i + 1);
     onClose();
     const left = pendingIds(data).filter((x) => x !== justRated).length;
-    nav.notify(left ? `${left} left to review · pick up any time in your logbook` : 'All caught up');
+    nav.notify(left ? `${left} left to review · pick up any time in Settings` : 'All caught up');
   };
 
   if (!started) {

@@ -4,13 +4,12 @@ import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
 import { pendingIds, useStore } from './lib/store';
 import { NavCtx, type Nav } from './nav';
-import { Profile } from './screens/Profile';
+import { Settings } from './screens/Settings';
 import { TasteMap } from './screens/TasteMap';
 
 export default function App() {
-  // Your profile, opened over the Galaxy from its top right corner.
-  const [profile, setProfile] = useState(false);
-  const [searchFocus, setSearchFocus] = useState(0);
+  // Settings, opened over the Galaxy from its top right corner.
+  const [settings, setSettings] = useState(false);
 
   // Detail sheets form a stack so "More like this" can drill in and back out.
   const [stack, setStack] = useState<string[]>([]);
@@ -70,19 +69,13 @@ export default function App() {
   }, []);
   const closeRate = useCallback(() => setRateOpen(false), []);
 
-  // Search lives on the Galaxy: go back there with the cursor in its search bar.
-  const goSearch = () => {
-    setProfile(false);
-    setSearchFocus((n) => n + 1);
-  };
-
   const current = stack[stack.length - 1];
 
   return (
     <NavCtx.Provider value={nav}>
       <div className="app">
-        <TasteMap active={!profile} searchKey={searchFocus} onProfile={() => setProfile(true)} />
-        <Profile active={profile} onBack={() => setProfile(false)} onSearch={goSearch} />
+        <TasteMap active={!settings} onSettings={() => setSettings(true)} />
+        <Settings active={settings} onBack={() => setSettings(false)} />
       </div>
 
       <Sheet open={detailOpen} onClose={closeDetail} z={40} label="Title details">

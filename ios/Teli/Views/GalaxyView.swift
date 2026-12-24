@@ -29,20 +29,22 @@ final class Thumbs {
 /// constellations. Your picks sit in a row of cards at the bottom; swipe them and the map flies from
 /// one to the next. Under them, one row: search (whose results take the picks' place), filters and
 /// zoom. The filters narrow the cards and light up what matches on the map; they also choose between
-/// For you, Discover and Watched, and how the map is drawn. Drag to pan, pinch to
+/// For you, Discover, Watched and Saved, and how the map is drawn. Drag to pan, pinch to
 /// zoom. Only things with a name showing can be tapped: a title's name (or its dot) opens it, a
 /// neighbourhood's name opens its card. Names hold their place while the map moves and new ones fade
 /// in once it settles.
 struct GalaxyView: View {
-    /// What the row of cards holds. One at a time: your picks, picks from new ground, or what you've rated.
+    /// What the row of cards holds. One at a time: your picks, picks from new ground, what you've
+    /// rated or what you've saved.
     enum Source: String, CaseIterable, Identifiable {
-        case forYou = "For you", discover = "Discover", watched = "Watched"
+        case forYou = "For you", discover = "Discover", watched = "Watched", saved = "Saved"
         var id: String { rawValue }
         var hint: String {
             switch self {
             case .forYou: "From your ratings"
             case .discover: "New ground"
             case .watched: "What you’ve rated"
+            case .saved: "Your watchlist"
             }
         }
         var icon: String {
@@ -50,9 +52,14 @@ struct GalaxyView: View {
             case .forYou: "sparkles"
             case .discover: "star.fill"
             case .watched: "checkmark"
+            case .saved: "bookmark.fill"
             }
         }
+        /// Your own list, rather than picks.
+        var own: Bool { self == .watched || self == .saved }
     }
+    /// The order of what you've watched or saved.
+    enum Sort: String, CaseIterable { case new = "Recent", old = "Oldest", best = "Best" }
     enum Dimension: String, CaseIterable, Identifiable {
         case genres = "Genres", decades = "Decades", themes = "Themes", creators = "Creators"
         var id: String { rawValue }
@@ -81,7 +88,11 @@ struct GalaxyView: View {
     @State private var picks: [Dimension: Set<String>] = [:]
     @State private var lit: Set<Int>?
     @State private var source: Source = .forYou
-    /// Which kind of picks were last dealt: they wait while you look at what you've watched.
+    @State private var sort: Sort = .new
+    /// Among what you've watched: only these verdicts (any if empty), and only ones you'd watch again.
+    @State private var verdicts: Set<Verdict> = []
+    @State private var again = false
+    /// Which kind of picks were last dealt: they wait while you look at what you've watched or saved.
     @State private var dealt: Source = .forYou
     @State private var focus: Focus?
     @State private var showFilters = false
@@ -163,7 +174,7 @@ struct GalaxyView: View {
             stage
                 .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: Router.Page.self) { _ in ProfileView() }
+                .navigationDestination(for: Router.Page.self) { _ in SettingsView() }
                 .navigationDestination(for: HiddenTitles.self) { _ in HiddenTitlesView() }
                 .sheet(isPresented: $showFilters) {
                     filters
@@ -203,7 +214,7 @@ struct GalaxyView: View {
     }
 
     /// The map fills the whole screen, under the status bar and home indicator; the cards, the row
-    /// under them and the profile button stay inside the safe area.
+    /// under them and the settings button stay inside the safe area.
     private var layers: some View {
         GeometryReader { geo in
             let inset: EdgeInsets = geo.safeAreaInsets
@@ -219,7 +230,7 @@ struct GalaxyView: View {
                 }
                 dock(size: full, under: inset.bottom)
             }
-            .overlay(alignment: .topTrailing) { profileButton }
+            .overlay(alignment: .topTrailing) { settingsButton }
             .onAppear {
                 resize(full)
                 settle()
@@ -253,12 +264,12 @@ struct GalaxyView: View {
         )
     }
 
-    private var profileButton: some View {
+    private var settingsButton: some View {
         Button {
             searchFocused = false
-            router.path.append(Router.Page.profile)
+            router.path.append(Router.Page.settings)
         } label: {
-            Image(systemName: "person.fill")
+            Image(systemName: "gearshape.fill")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
@@ -269,7 +280,7 @@ struct GalaxyView: View {
         .buttonStyle(.plain)
         .padding(.top, 4)
         .padding(.trailing, 16)
-        .accessibilityLabel("Profile")
+        .accessibilityLabel("Settings")
     }
 
     // MARK: Data for drawing
@@ -308,8 +319,8 @@ struct GalaxyView: View {
     }
 
     private var pickCount: Int { picks.values.reduce(0) { $0 + $1.count } }
-    /// What narrows the cards; clearing it leaves what they are (picks, Discover or Watched) alone.
-    private var narrowing: Int { pickCount + (type == nil ? 0 : 1) }
+    /// What narrows the cards; clearing it leaves what they are (picks, Discover, Watched or Saved) alone.
+    private var narrowing: Int { pickCount + (type == nil ? 0 : 1) + verdicts.count + (again ? 1 : 0) }
     private var filterCount: Int { narrowing + (source == .forYou ? 0 : 1) }
     private var filtered: Bool { filterCount > 0 }
     private var watchedOnly: Bool { source == .watched }
@@ -325,7 +336,7 @@ struct GalaxyView: View {
     /// `top` is how much of it the status bar covers.
     private func map(size: CGSize, top: CGFloat) -> some View {
         let all = ratedIdx
-        let rated = all
+        let rated = verdicts.isEmpty && !again ? all : all.filter { r in store.data.reviews[catalog.titles[r.i].id].map(passes) ?? true }
         let watch = watchedOnly ? [] : watchIdx
         let seen = Set(all.map(\.i))
         let lit = self.lit
@@ -585,12 +596,16 @@ struct GalaxyView: View {
     private func clearFilters() {
         picks = [:]
         type = nil
+        verdicts = []
+        again = false
     }
 
-    /// Your place in your picks is kept while you look at what you've watched.
+    /// Your place in your picks is kept while you look at what you've watched or saved.
     private func select(_ s: Source) {
         source = s
-        guard s != .watched, s != dealt else { return }
+        if s != .watched { verdicts = []; again = false }
+        if s == .saved && sort == .best { sort = .new }
+        guard !s.own, s != dealt else { return }
         dealt = s
         newDeal()
     }
@@ -753,7 +768,7 @@ struct GalaxyView: View {
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches.
-        // None go under the profile button, top right.
+        // None go under the settings button, top right.
         var boxes: [CGRect] = [CGRect(x: size.width - 66, y: 0, width: 66, height: top + 54)]
         func fits(_ r: CGRect) -> Bool {
             guard r.minX > 4, r.minY > top + 4, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
@@ -882,11 +897,15 @@ struct GalaxyView: View {
         var type: MediaType?
         var picks: [Dimension: Set<String>]
         var source: Source
+        var sort: Sort
+        var verdicts: Set<Verdict>
+        var again: Bool
         var seed: UInt32
     }
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
     private var cardsKey: CardsKey {
-        CardsKey(query: typed, type: type, picks: picks.filter { !$0.value.isEmpty }, source: source, seed: seed)
+        CardsKey(query: typed, type: type, picks: picks.filter { !$0.value.isEmpty }, source: source,
+                 sort: source.own && typed.isEmpty ? sort : .new, verdicts: verdicts, again: again, seed: seed)
     }
     private static let maxResults = 80
     private static let maxPicks = 300  // far more than anyone swipes through in one go
@@ -921,7 +940,45 @@ struct GalaxyView: View {
         seed = UInt32.random(in: 0...UInt32.max)
     }
 
-    /// The row of cards: what you searched for; your ratings, when only they're showing; or your
+    /// Whether a rating gets through the verdict and watch again filters.
+    private func passes(_ r: Review) -> Bool {
+        (verdicts.isEmpty || verdicts.contains(r.verdict)) && (!again || r.again)
+    }
+
+    /// Whether a search result is in the list you're looking at.
+    private func belongs(_ t: Title) -> Bool {
+        switch source {
+        case .watched: store.data.reviews[t.id].map(passes) ?? false
+        case .saved: store.isSaved(t.id)
+        case .forYou, .discover: true
+        }
+    }
+
+    private func notesMatching(_ text: String) -> [Title] {
+        let q = SearchIndex.normalize(text)
+        guard !q.isEmpty else { return [] }
+        return store.data.reviews.compactMap { id, r in
+            guard let note = r.note, SearchIndex.normalize(note).contains(q) else { return nil }
+            return catalog[id]
+        }
+    }
+
+    /// Good, then ok, then bad, then didn't finish; within each, ones you'd watch again first.
+    private static func tier(_ r: Review) -> Int {
+        (Verdict.allCases.firstIndex(of: r.verdict) ?? 0) * 2 + (r.again ? 0 : 1)
+    }
+
+    private func watchedOrder(_ a: Rating, _ b: Rating) -> Bool {
+        if sort == .old { return a.review.at < b.review.at }
+        if sort == .best {
+            let x = Self.tier(a.review)
+            let y = Self.tier(b.review)
+            if x != y { return x < y }
+        }
+        return a.review.at > b.review.at
+    }
+
+    /// The row of cards: what you searched for; what you've watched or saved; or your
     /// picks. The filters narrow all of them, and the best known that match follow your picks.
     private func makeCards() -> [Rec] {
         let picks = self.picks
@@ -929,13 +986,26 @@ struct GalaxyView: View {
         let ratings = store.ratings
         let fits = { (t: Title) -> Bool in Self.matches(t, picks, type) }
         if !typed.isEmpty {
-            let found = SearchIndex.shared.search(typed, type: type, limit: narrowing > 0 || watchedOnly ? catalog.titles.count : Self.maxResults)
-            let kept = found.filter { t in fits(t) && (!watchedOnly || ratings[t.id] != nil) }
+            let found = SearchIndex.shared.search(typed, type: type, limit: narrowing > 0 || source.own ? catalog.titles.count : Self.maxResults)
+            // Words in your own notes count too, among what you've watched.
+            var have = Set(found.map(\.id))
+            let noted: [Title] = watchedOnly ? notesMatching(typed).filter { have.insert($0.id).inserted } : []
+            let kept = (found + noted).filter { t in fits(t) && belongs(t) }
             return kept.prefix(Self.maxResults).map { Rec(title: $0, score: 0) }
         }
         if watchedOnly {
-            let mine = store.data.reviews.sorted { $0.value.at > $1.value.at }.compactMap { catalog[$0.key] }
-            return mine.filter(fits).map { Rec(title: $0, score: 0) }
+            let mine: [Rating] = ratings.values.filter { passes($0.review) }
+            return mine.sorted(by: watchedOrder).compactMap { catalog[$0.id] }.filter(fits).map { Rec(title: $0, score: 0) }
+        }
+        if source == .saved {
+            let at = store.data.saved
+            let old = sort == .old
+            let ids = store.data.watchlist.sorted { a, b in
+                let x: Double = at[a] ?? 0
+                let y: Double = at[b] ?? 0
+                return old ? x < y : x > y
+            }
+            return ids.compactMap { catalog[$0] }.filter(fits).map { Rec(title: $0, score: 0) }
         }
         let fresh = { (t: Title) -> Bool in ratings[t.id] == nil && !store.isDismissed(t.id) && !store.isSaved(t.id) }
         var out = Array(feed.filter { fresh($0.title) && fits($0.title) }.prefix(Self.maxPicks))
@@ -989,7 +1059,7 @@ struct GalaxyView: View {
     private func reached() {
         guard cards.indices.contains(at) else { return }
         kept = Array(cards.prefix(max(kept.count, at + 1)))
-        guard typed.isEmpty, !watchedOnly else { return }
+        guard typed.isEmpty, !source.own else { return }
         browsed = kept
         browsedTo = at
         browsedKey = cardsKey
@@ -1128,8 +1198,8 @@ struct GalaxyView: View {
             endButton("\(cards.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", icon: "plus") { adding = true }
         } else if cards.isEmpty && narrowing > 0 {
             endButton("Nothing matches. Clear filters", icon: "xmark") { clearFilters() }
-        } else if watchedOnly {
-            endButton("\(cards.isEmpty ? "Nothing watched yet." : "That’s everything.") Back to For you", icon: "sparkles") { select(.forYou) }
+        } else if source.own {
+            endButton("\(cards.isEmpty ? "Nothing \(source.rawValue.lowercased()) yet." : "That’s everything.") Back to For you", icon: "sparkles") { select(.forYou) }
         } else {
             Text("That’s all for now. Rate a few more to get new picks.")
                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text2)
@@ -1166,7 +1236,7 @@ struct GalaxyView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.text2)
-            TextField(watchedOnly ? "Search watched" : "Search", text: $query)
+            TextField(source.own ? "Search \(source.rawValue.lowercased())" : "Search", text: $query)
                 .focused($searchFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
@@ -1225,6 +1295,8 @@ struct GalaxyView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     sourceSection
+                    if source.own { sortSection }
+                    if watchedOnly { ratingSection }
                     VStack(alignment: .leading, spacing: 12) {
                         heading("Type")
                         PillPicker(options: [nil, .movie, .tv], selection: $type) { (m: MediaType?) in m?.plural ?? "All" }
@@ -1250,7 +1322,7 @@ struct GalaxyView: View {
             Text("Filters").font(.system(size: 28, weight: .bold))
             Spacer()
             if filtered {
-                Button("Reset") { withAnimation(.snappy) { clearFilters(); select(.forYou) } }
+                Button("Reset") { withAnimation(.snappy) { clearFilters(); sort = .new; select(.forYou) } }
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.text2)
             }
@@ -1273,7 +1345,7 @@ struct GalaxyView: View {
     private func footLabel(_ n: Int) -> String {
         if n == 0 { return "No matches" }
         let count = n.formatted()
-        if typed.isEmpty && watchedOnly { return "Show \(count) watched" }
+        if typed.isEmpty && source.own { return "Show \(count) \(source.rawValue.lowercased())" }
         let more = n >= (typed.isEmpty ? Self.maxPicks : Self.maxResults) ? "+" : ""
         let kind = typed.isEmpty ? "pick" : "result"
         return "Show \(count)\(more) \(kind)\(n == 1 ? "" : "s")"
@@ -1376,8 +1448,13 @@ struct GalaxyView: View {
     private func pill(_ d: Dimension, _ k: String) -> some View {
         let on = picks[d]?.contains(k) ?? false
         let label: String = d == .themes ? k.prefix(1).uppercased() + k.dropFirst().replacingOccurrences(of: "-", with: " ") : k
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) { togglePick(d, k) }
+        return choice(label, on: on) { togglePick(d, k) }
+    }
+
+    /// A pill that turns white while it's on.
+    private func choice(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { action() }
         } label: {
             Text(label)
                 .font(.system(size: 15, weight: .medium))
@@ -1394,10 +1471,40 @@ struct GalaxyView: View {
     private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Show me")
-            HStack(spacing: 8) {
-                ForEach(Source.allCases) { s in sourceCard(s) }
+            VStack(spacing: 8) {
+                sourceRow([.forYou, .discover])
+                sourceRow([.watched, .saved])
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func sourceRow(_ pair: [Source]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(pair) { s in sourceCard(s) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var sortSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading("Sort")
+            PillPicker(options: watchedOnly ? Sort.allCases : [.new, .old], selection: $sort) { (s: Sort) in s.rawValue }
+                .padding(.horizontal, 20)
+        }
+    }
+
+    private var ratingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading("Rating", count: verdicts.count + (again ? 1 : 0))
+            FlowLayout(spacing: 8) {
+                ForEach(Verdict.allCases) { v in
+                    choice(v.label, on: verdicts.contains(v)) {
+                        if verdicts.contains(v) { verdicts.remove(v) } else { verdicts.insert(v) }
+                    }
+                }
+                choice("Would watch again", on: again) { again.toggle() }
+            }
             .padding(.horizontal, 20)
         }
     }
@@ -1448,7 +1555,20 @@ struct GalaxyView: View {
         if !r.frontier.isEmpty { return "New to you: " + r.frontier.joined(separator: ", ") }
         if let b = r.because { return "Because you liked \(b.title)" }
         guard inPicks else { return nil }
-        if watchedOnly { return "Watched" }
+        switch source {
+        case .watched:
+            guard let mine = store.data.reviews[r.id] else { return "Not rated" }
+            if mine.pending == true { return "Needs a quick review" }
+            let day = mine.date.formatted(.dateTime.month(.abbreviated).day())
+            guard let note = mine.note else { return day }
+            return "\(day) · “\(note)”"
+        case .saved:
+            if store.data.reviews[r.id] != nil { return "Watched" }
+            guard store.isSaved(r.id) else { return "Removed" }
+            guard let at = store.data.saved[r.id], at > 0 else { return "Saved" }
+            return "Saved " + Date(timeIntervalSince1970: at / 1000).formatted(.dateTime.month(.abbreviated).day())
+        case .forYou, .discover: break
+        }
         return store.ratings.isEmpty ? "Seen it? Rate it to get your first picks" : "Matches your filters"
     }
 
@@ -1490,7 +1610,7 @@ struct GalaxyView: View {
             Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(2).minimumScaleFactor(0.85)
             Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
             if let reason {
-                // The same icon as in the filters, so each card says which of the three you're looking at.
+                // The same icon as in the filters, so each card says which of them you're looking at.
                 HStack(spacing: 5) {
                     if let icon { Image(systemName: icon).font(.system(size: 10.5, weight: .bold)) }
                     Text(reason).lineLimit(1)
@@ -1583,41 +1703,5 @@ struct GalaxyView: View {
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
         .padding(.horizontal, 12)
-    }
-}
-
-/// A segmented control: a white pill slides to whichever is picked.
-private struct PillPicker<Value: Hashable>: View {
-    let options: [Value]
-    @Binding var selection: Value
-    let label: (Value) -> String
-    @Namespace private var space
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.self) { o in
-                segment(o)
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.08)))
-    }
-
-    private func segment(_ o: Value) -> some View {
-        let on = o == selection
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) { selection = o }
-        } label: {
-            Text(label(o))
-                .font(.system(size: 15, weight: on ? .semibold : .medium))
-                .foregroundStyle(on ? Theme.onGlow : Theme.text2)
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background {
-                    if on { Capsule().fill(Color.white).matchedGeometryEffect(id: "thumb", in: space) }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

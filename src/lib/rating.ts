@@ -38,10 +38,10 @@ export const pull = (r: Pick<Review, 'verdict' | 'again'>) => ({ good: 0.75, ok:
 
 const tier = (r: Pick<Review, 'verdict' | 'again'>) => VERDICTS.indexOf(r.verdict) * 2 + (r.again ? 0 : 1);
 
-/** Logbook order: good, then ok, then bad, then didn't finish; within each, ones you'd watch again first, then newest. */
+/** Best first: good, then ok, then bad, then didn't finish; within each, ones you'd watch again first, then newest. */
 export const byVerdict = (a: Review, b: Review) => tier(a) - tier(b) || b.at - a.at;
 
-/** The logbook and galaxy filters on your ratings. Several verdicts mean any of them. */
+/** The filters on your ratings. Several verdicts mean any of them. */
 export interface ReviewFilter {
   verdicts: Verdict[];
   again: boolean;

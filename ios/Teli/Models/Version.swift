@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.16.0", date: "2026-12-24", items: [
+            "What you have watched and saved now lives in the filters, next to For you and Discover",
+            "Sort watched titles by recent, oldest or best, and filter them by rating",
+            "A settings gear replaces Profile, with your stats and every setting in one place",
+        ]),
         Note(version: "1.15.3", date: "2026-12-24", items: [
             "The zoom button is a magnifying glass: a plus to zoom in, a minus once you are all the way in",
         ]),

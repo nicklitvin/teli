@@ -1,184 +1,59 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
-import type { MediaType, Rating, Title } from '../types';
-import { BY_ID, GENRES, metaLine } from '../lib/catalog';
-import { setName, useName } from '../lib/name';
-import { NO_FILTER, VERDICTS, VERDICT_LABEL, byVerdict, countVerdicts, filtering, passes, verdictSummary, type ReviewFilter } from '../lib/rating';
-import { normalize } from '../lib/search';
+import type { MediaType, Rating } from '../types';
+import { BY_ID } from '../lib/catalog';
+import { VERDICTS, VERDICT_LABEL, countVerdicts, verdictSummary } from '../lib/rating';
 import { emptyData, parseBackup, pendingIds, ratedCount, useStore, type Data } from '../lib/store';
 import { NOTES, VERSION } from '../lib/version';
 import { useNav } from '../nav';
 import {
-  BookIcon, BookmarkIcon, CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, GearIcon, RefreshIcon, SearchIcon, SparklesIcon, TrashIcon, UploadIcon, UserIcon, XIcon,
+  CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
 } from '../components/Icons';
-import { ReviewFilterChips, ReviewFilterGroups } from '../components/ReviewFilters';
-import { Cards, Confirm, Empty, ListTools, Screen, TitleRow } from '../components/ui';
+import { Cards, Confirm, Empty, Screen, Segmented, TitleRow } from '../components/ui';
 
 type Pending = { kind: 'import'; data: Data; name: string } | { kind: 'reset' };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const TABS: { value: MediaType; label: string }[] = [
+const TYPES: { value: MediaType | 'all'; label: string }[] = [
+  { value: 'all', label: 'All' },
   { value: 'movie', label: 'Movies' },
   { value: 'tv', label: 'Shows' },
 ];
 
-type Sort = 'verdict' | 'new' | 'old';
-
-const SORTS: { value: Sort; label: string }[] = [
-  { value: 'verdict', label: 'Best first' },
-  { value: 'new', label: 'Newest rated' },
-  { value: 'old', label: 'Oldest rated' },
-];
-
-const SORT_BY: Record<Sort, (a: Rating, b: Rating) => number> = {
-  verdict: byVerdict,
-  new: (a, b) => b.at - a.at,
-  old: (a, b) => a.at - b.at,
-};
-
 const DAY = 864e5;
-const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, {
-  month: 'short', day: 'numeric', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-});
-
 /**
- * Your logbook: movies or shows, good first or by when you rated them, with filters for your
- * verdict, would watch again, tags and genre, plus search and stats. The bookmark button beside the
- * filters swaps in your watchlist. The gear swaps the page for Settings.
+ * Settings, opened over the Galaxy by the gear: your stats, backups (import and reset ask first),
+ * hidden titles, and the version with what's new.
  */
-export function Profile({ active, onBack, onSearch }: { active: boolean; onBack: () => void; onSearch: () => void }) {
+export function Settings({ active, onBack }: { active: boolean; onBack: () => void }) {
   const { data, ratings } = useStore();
-  const nav = useNav();
-  const name = useName().trim();
-  const [rf, setRf] = useState<ReviewFilter>(NO_FILTER);
-  const toReview = pendingIds(data).length;
-  const [settings, setSettings] = useState(false);
   const [hiddenPage, setHiddenPage] = useState(false);
-  const [tab, setTab] = useState<MediaType>('movie');
-  const [watching, setWatching] = useState(false);
-  const [genre, setGenre] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('verdict');
-  const [statsOpen, setStatsOpen] = useState(false);
-
-  const rated = useMemo(() => [...ratings.values()].filter((r) => r.type === tab), [ratings, tab]);
+  const [type, setType] = useState<MediaType | 'all'>('all');
+  const rated = useMemo(() => [...ratings.values()].filter((r) => type === 'all' || r.type === type), [ratings, type]);
   // What's on your watchlist now, with when you saved it (0 if from before that was kept).
   const saved = useMemo(
-    () => data.watchlist.filter((id) => BY_ID.get(id)?.type === tab).map((id) => data.saved[id] ?? 0),
-    [data.watchlist, data.saved, tab],
+    () => data.watchlist.filter((id) => type === 'all' || BY_ID.get(id)?.type === type).map((id) => data.saved[id] ?? 0),
+    [data.watchlist, data.saved, type],
   );
-  // Rated titles: good, then ok, then bad, or by when you rated them. The watchlist keeps the order you saved in.
-  const list = useMemo(
-    () => (watching
-      ? data.watchlist.map((id) => ({ id, t: BY_ID.get(id)! })).filter((x) => x.t.type === tab)
-      : [...rated].sort(SORT_BY[sort]).map((r) => ({ id: r.id, t: BY_ID.get(r.id)! }))),
-    [rated, data.watchlist, tab, watching, sort],
-  );
-  const genres = GENRES.filter((g) => list.some((x) => x.t.genres.includes(g)));
-  const q = normalize(query.trim());
-  const reviewing = !watching && filtering(rf);
-  const shown = list.filter((x) => (!genre || x.t.genres.includes(genre))
-    && (!reviewing || passes(ratings.get(x.id)!, rf))
-    && (!q || normalize(`${x.t.title} ${x.t.creator} ${x.t.year} ${ratings.get(x.id)?.note ?? ''}`).includes(q)));
-  const narrowed = !!genre || !!q || reviewing;
-  const noun = tab === 'movie' ? 'movies' : 'shows';
 
   if (hiddenPage) {
     return (
-      <Screen title="Not interested" active={active} className="profile">
+      <Screen title="Not interested" active={active} className="settings-page">
         <HiddenTitles onBack={() => setHiddenPage(false)} />
       </Screen>
     );
   }
-
   return (
-    <Screen title="Profile" active={active} className="profile">
-      <div className="profile-head">
-        <button className="icon-btn" aria-label="Back to the Galaxy"
-          onClick={() => {
-            setSettings(false);
-            onBack();
-          }}><ChevronLeft size={18} /></button>
-        <span className={`avatar avatar-lg ${settings ? 'settings-avatar' : ''}`}>{settings ? <GearIcon size={24} /> : <UserIcon size={26} />}</span>
-        <div>
-          <h2>{settings ? 'Settings' : name ? `${name}’s notebook` : 'Your logbook'}</h2>
-          <p>{settings ? `Teli ${VERSION}` : 'Saved on this device'}</p>
-        </div>
-        <button className={`icon-btn gear ${settings ? 'on' : ''}`} onClick={() => setSettings((v) => !v)}
-          aria-pressed={settings} aria-label={settings ? 'Close settings' : 'Settings'}>
-          {settings ? <XIcon size={18} strokeWidth={2.4} /> : <GearIcon size={18} />}
-        </button>
+    <Screen title="Settings" active={active} className="settings-page">
+      <div className="subpage-head">
+        <button className="icon-btn" aria-label="Back to the Galaxy" onClick={onBack}><ChevronLeft size={18} /></button>
+        <h2>Settings</h2>
       </div>
-
-      {settings ? <Settings onHidden={() => setHiddenPage(true)} /> : <>
-      {toReview > 0 && (
-        <button className="review-banner" onClick={() => nav.openReview()}>
-          <RefreshIcon size={18} />
-          <span><strong>{plural(toReview, 'title')} to review</strong><small>Carried over from the old rankings. Give each a quick good, ok or bad.</small></span>
-          <ChevronRight size={16} />
-        </button>
-      )}
-
-      {ratings.size || data.watchlist.length ? (
-        <>
-          <ListTools<MediaType> tab={tab} onTab={(t) => { setTab(t); setGenre(null); setRf(NO_FILTER); }} tabs={TABS}
-            genre={genre} genres={genres} onGenre={setGenre} query={query} onQuery={setQuery}
-            placeholder={`Search your ${watching ? 'saved ' : ''}${noun}`}
-            option={watching ? undefined : { label: 'Sort', value: sort, initial: 'verdict', choices: SORTS, onChange: (v) => setSort(v as Sort) }}
-            stats={<Stats rated={rated} saved={saved} noun={noun} />} statsOpen={statsOpen}
-            onStats={(open) => { setStatsOpen(open); if (open) setWatching(false); }}
-            more={watching ? undefined : {
-              panel: <ReviewFilterGroups value={rf} onChange={setRf} />,
-              chips: <ReviewFilterChips value={rf} onChange={setRf} />,
-              active: filtering(rf),
-              onClear: () => setRf(NO_FILTER),
-            }}
-            extra={
-              <button className={`icon-btn tool ${watching ? 'on' : ''}`} onClick={() => { setWatching((v) => !v); setStatsOpen(false); setGenre(null); setRf(NO_FILTER); }}
-                aria-pressed={watching} aria-label="Watchlist">
-                <BookmarkIcon size={17} filled={watching} />
-              </button>
-            } />
-          {statsOpen ? null : list.length ? (
-            shown.length ? (
-              <>
-                <p className="list-caption">
-                  {narrowed ? `${shown.length} of ${list.length} ${noun}` : `${plural(list.length, tab === 'movie' ? 'movie' : 'show')} ${watching ? 'to watch' : 'watched'}`}
-                </p>
-                <Cards>
-                  {shown.map((x) => (
-                    <TitleRow key={x.id} t={x.t} detail={watching ? undefined : ratedDetail(x.t, ratings.get(x.id)!, sort !== 'verdict')}
-                      actions={watching ? <Unsave id={x.id} title={x.t.title} /> : undefined} />
-                  ))}
-                </Cards>
-              </>
-            ) : (
-              <Empty icon={<SearchIcon size={30} />} title="Nothing matches" body={`None of your ${watching ? 'saved' : 'rated'} ${noun} match that filter.`} />
-            )
-          ) : watching ? (
-            <Empty icon={<BookmarkIcon size={30} />} title={`No ${noun} saved`} body={`Tap Save on any of the ${noun} you want to watch and they’ll wait here.`}
-              action={<button className="primary-btn" onClick={onSearch}>Find {noun}</button>} />
-          ) : (
-            <Empty icon={<BookIcon size={30} />} title={`No ${noun} yet`} body={`Rate a few ${noun} and they'll be logged here.`}
-              action={<button className="primary-btn" onClick={onSearch}>Find {noun}</button>} />
-          )}
-        </>
-      ) : (
-        <Empty icon={<BookIcon size={34} />} title="Your logbook is empty"
-          body="Rate something you've watched and it'll be logged here, good ones first."
-          action={<button className="primary-btn" onClick={onSearch}>Find something</button>} />
-      )}
-      </>}
+      <div className="stats-type"><Segmented value={type} options={TYPES} onChange={setType} /></div>
+      <Stats rated={rated} saved={saved} noun={type === 'all' ? 'titles' : type === 'movie' ? 'movies' : 'shows'} />
+      <Options onHidden={() => setHiddenPage(true)} />
     </Screen>
   );
-}
-
-/** Under a rated title: your note (and when you rated it, when sorted by that), or a nudge when it still needs a review. */
-function ratedDetail(t: Title, r: Rating, dated: boolean) {
-  if (r.pending) return 'Needs a quick review';
-  const note = r.note ? `“${r.note}”` : '';
-  if (dated) return [`Rated ${shortDate(r.at)}`, note].filter(Boolean).join(' · ');
-  return note ? `${t.year} · ${note}` : metaLine(t);
 }
 
 /** The `n` keys that come up most, with how often. */
@@ -189,7 +64,7 @@ function top(keys: string[], n = 3) {
 }
 
 /**
- * Charts of the movies or shows you've rated, in place of the list: a few big numbers, the
+ * Charts of what you've rated: a few big numbers, the
  * good / ok / bad split as a ring, ratings per day over the last 30 days, and top genres and tags as bars.
  */
 function Stats({ rated, saved, noun }: { rated: Rating[]; saved: number[]; noun: string }) {
@@ -218,7 +93,6 @@ function Stats({ rated, saved, noun }: { rated: Rating[]; saved: number[]; noun:
   });
   return (
     <div className="stats-panel">
-      <p className="stats-scope">Every {noun.slice(0, -1)} you’ve rated. Filters and search don’t apply here.</p>
       <div className="stat-tiles">
         <div className="stat"><strong>{rated.length}</strong><span>rated</span></div>
         <div className="stat"><strong>{recent}</strong><span>30 days</span></div>
@@ -311,21 +185,6 @@ function Bars({ rows }: { rows: [string, number][] }) {
   );
 }
 
-/** Takes a title off your watchlist, with an undo. */
-function Unsave({ id, title }: { id: string; title: string }) {
-  const { toggleWatchlist } = useStore();
-  const nav = useNav();
-  return (
-    <button className="icon-btn glass" aria-label={`Remove ${title} from your watchlist`}
-      onClick={() => {
-        toggleWatchlist(id);
-        nav.notify(`Removed ${title} from your watchlist`, () => toggleWatchlist(id));
-      }}>
-      <BookmarkIcon size={16} filled />
-    </button>
-  );
-}
-
 /** Titles you marked "Not interested", on a page of their own, each with a way back into your picks. */
 function HiddenTitles({ onBack }: { onBack: () => void }) {
   const { data, toggleDismissed } = useStore();
@@ -333,7 +192,7 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
   return (
     <>
       <div className="subpage-head">
-        <button className="icon-btn" onClick={onBack} aria-label="Back to your logbook"><ChevronLeft size={18} /></button>
+        <button className="icon-btn" onClick={onBack} aria-label="Back to settings"><ChevronLeft size={18} /></button>
         <div>
           <h2>Not interested</h2>
           <p>{hidden.length ? `${plural(hidden.length, 'title')} kept out of your picks` : 'Nothing hidden'}</p>
@@ -353,13 +212,11 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
   );
 }
 
-/**
- * Settings, in place of the logbook: your name, backups (import and reset
- * ask first), hidden titles, and the version with what's new.
- */
-function Settings({ onHidden }: { onHidden: () => void }) {
+/** Everything under the stats. */
+function Options({ onHidden }: { onHidden: () => void }) {
   const { data, replace } = useStore();
-  const name = useName();
+  const nav = useNav();
+  const toReview = pendingIds(data).length;
   const [pending, setPending] = useState<Pending | null>(null);
   const hiddenCount = data.dismissed.length;
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
@@ -404,18 +261,15 @@ function Settings({ onHidden }: { onHidden: () => void }) {
 
   return (
     <div className="settings-panel">
-      <p className="panel-label">You</p>
-      <div className="list settings">
-        <label className="setting">
-          <UserIcon size={18} />
-          <span><strong>Your name</strong><small>Titles your logbook</small></span>
-          <input className="setting-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a name"
-            maxLength={40} autoComplete="nickname" enterKeyHint="done" />
-        </label>
-      </div>
-
       <p className="panel-label">Your data</p>
       <div className="list settings">
+        {toReview > 0 && (
+          <button className="setting" onClick={() => nav.openReview()}>
+            <RefreshIcon size={18} />
+            <span><strong>{plural(toReview, 'title')} to review</strong><small>Carried over from the old rankings</small></span>
+            <ChevronRight size={16} className="setting-go" />
+          </button>
+        )}
         <button className="setting" onClick={exportData}>
           <DownloadIcon size={18} />
           <span><strong>Export backup</strong><small>Download your ratings and watchlist</small></span>
