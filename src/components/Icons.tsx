@@ -22,8 +22,10 @@ export const SearchIcon = (p: P) => (
 );
 
 export const PlusIcon = (p: P) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>;
-/** Plus over minus: zoom in or out. */
-export const ZoomIcon = (p: P) => <Svg {...p}><path d="M12 3.5v9M7.5 8h9M7.5 18.5h9" /></Svg>;
+/** A magnifying glass with a plus in it, or a minus. */
+export const ZoomIcon = ({ out, ...p }: P & { out?: boolean }) => (
+  <Svg {...p}><circle cx="10.5" cy="10.5" r="7.5" /><path d={`M20.5 20.5L16 16M7.3 10.5h6.4${out ? '' : 'M10.5 7.3v6.4'}`} /></Svg>
+);
 export const CheckIcon = (p: P) => <Svg {...p}><path d="M5 12.5l4.5 4.5L19 7.5" /></Svg>;
 export const XIcon = (p: P) => <Svg {...p}><path d="M6 6l12 12M18 6L6 18" /></Svg>;
 export const ChevronLeft = (p: P) => <Svg {...p}><path d="M15 5l-7 7 7 7" /></Svg>;

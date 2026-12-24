@@ -126,6 +126,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
   /** The cards and map hold only what you've rated, instead of your picks. */
   const [watchedOnly, setWatchedOnly] = useState(false);
   const [rf, setRf] = useState<ReviewFilter>(NO_FILTER);
+  const [zoomedIn, setZoomedIn] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   // Filter sections but genres start folded so the panel stays short; one with picks says how many.
   const closeFilters = useCallback(() => setFilterOpen(false), []);
@@ -370,7 +371,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
           selected={focus?.kind === 'title' ? focus.i : focus ? null : hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
-          watchedOnly={watchedOnly} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
+          watchedOnly={watchedOnly} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
           onHood={(h) => setFocus({ kind: 'hood', hood: h })} zoom={zoomer}
           onPick={(i) => {
             // A title in the row comes up there; anything else gets its own card.
@@ -415,7 +416,7 @@ export function TasteMap({ active, searchKey, onProfile }: { active: boolean; se
                   <FilterIcon size={19} />
                   {filterCount > 0 && <b>{filterCount}</b>}
                 </button>
-                {HAS_MAP && <ZoomControl zoom={zoomer} />}
+                {HAS_MAP && <ZoomControl zoom={zoomer} out={zoomedIn} />}
               </>
             )} />
         </div>

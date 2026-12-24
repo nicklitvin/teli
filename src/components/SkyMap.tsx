@@ -16,6 +16,7 @@ export interface Zoomer { drag(f: number): void; done(): void; step(f: number): 
 const VERDICT_COLOR = { good: '#2fd393', ok: '#f8b940', bad: '#fb6b8a', dnf: '#9aa0c8' };
 const LINK = 0.045; // constellation lines longer than this (in map units) aren't drawn
 const MAX_ZOOM = 140;
+const FULL = 100; // this far in, a tap on the zoom button goes back out
 const REACH = 16; // how far from a dot (in screen pixels) a tap still counts as on it
 const MAX_TITLES = 30; // title names on screen at once
 const MAX_POSTERS = 18; // names with a poster beside them take more room
@@ -95,7 +96,7 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * off, your own stars and watchlist rings are what you can tap. `watchedOnly` leaves
  * just the titles you've rated.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, watchedOnly = false, names = true, posters = false, focusHood = null, pins = null, zoom }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, watchedOnly = false, onFull, names = true, posters = false, focusHood = null, pins = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
   /** Every title you've rated, by map index. */
@@ -111,6 +112,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   /** Pixels at the bottom covered by a card: labels stay out of it and flights centre above it. */
   bottom?: number;
   watchedOnly?: boolean;
+  /** Called when the map gets as close in as a tap on the zoom button goes, and when it leaves. */
+  onFull?: (full: boolean) => void;
   names?: boolean;
   /** A small poster beside each title's name (so fewer names fit). */
   posters?: boolean;
@@ -168,7 +171,13 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   const settle = useRef(0);
   const targets = useRef<{ titles: Target[]; hoods: { h: Hood; box: Box }[] }>({ titles: [], hoods: [] });
 
+  const full = useRef(false);
   const draw = () => {
+    const near = cam.current.fit > 0 && cam.current.s >= cam.current.fit * FULL;
+    if (near !== full.current) {
+      full.current = near;
+      onFull?.(near);
+    }
     const el = canvas.current;
     const c = cam.current;
     if (!el || !c.w || !c.s) return;
@@ -701,7 +710,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       tap() {
         const c = cam.current;
         if (!c.fit) return;
-        if (c.s < c.fit * 100) return this.step(2);
+        if (c.s < c.fit * FULL) return this.step(2);
         glide({ x: EXTENT.x, y: EXTENT.y, s: c.fit });
       },
       scrub(a, b, k) {
@@ -753,7 +762,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
  * Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map), or
  * press and drag up to zoom in, down to zoom out.
  */
-export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
+export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out: boolean }) {
   const drag = useRef<{ id: number; from: number; y: number; moved: boolean } | null>(null);
   // A drag shouldn't also count as a tap.
   const dragged = useRef(false);
@@ -784,7 +793,7 @@ export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
     }
   };
   return (
-    <button className={`dock-btn zoom-ctl ${on ? 'on' : ''}`} aria-label="Zoom" title="Tap to zoom in, or drag up and down"
+    <button className={`dock-btn zoom-ctl ${on ? 'on' : ''}`} aria-label={out ? 'Zoom out' : 'Zoom in'} title={`Tap to zoom ${out ? 'out' : 'in'}, or drag up and down`}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       onClick={() => { if (!dragged.current) zoom.current?.tap(); }}
       onKeyDown={(e) => {
@@ -792,7 +801,7 @@ export function ZoomControl({ zoom }: { zoom: RefObject<Zoomer | null> }) {
         e.preventDefault();
         zoom.current?.step(e.key === 'ArrowUp' ? 1.8 : 1 / 1.8);
       }}>
-      <ZoomIcon size={20} strokeWidth={2.2} />
+      <ZoomIcon out={out} size={21} strokeWidth={2.1} />
     </button>
   );
 }

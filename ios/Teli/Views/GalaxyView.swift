@@ -443,7 +443,9 @@ struct GalaxyView: View {
     /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
     /// or press on it and drag up to zoom in, down to zoom out.
     private func zoomControl(size: CGSize) -> some View {
-        Image(systemName: "plus.forwardslash.minus")
+        // The sign says what a tap does.
+        let out = cam.fit > 0 && cam.s >= cam.fit * 100
+        return Image(systemName: out ? "minus.magnifyingglass" : "plus.magnifyingglass")
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 48, height: 48)

@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.15.3',
+    date: '2026-12-24',
+    items: ['The zoom button is a magnifying glass: a plus to zoom in, a minus once you are all the way in'],
+  },
+  {
     version: '1.15.2',
     date: '2026-12-24',
     items: ['Simpler filters: just For you, Discover and Watched. Fresh picks and Uncharted are gone; your picks still come in a new order each time you open the app'],
