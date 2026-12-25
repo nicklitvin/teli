@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { MediaType, Title, Verdict } from '../types';
+import type { MediaType, Title } from '../types';
 import { BY_ID, CATALOG, GENRE_COLORS, ORDER, metaLine } from '../lib/catalog';
-import { NO_FILTER, VERDICTS, byVerdict, countVerdicts, filtering, passes, verdictSummary, type ReviewFilter } from '../lib/rating';
+import { NO_FILTER, byVerdict, filtering, passes, type ReviewFilter } from '../lib/rating';
 import { useDeal, type Mode } from '../lib/deal';
 import { recommend, type Rec } from '../lib/recommend';
 import { normalize, search } from '../lib/search';
@@ -108,25 +108,13 @@ function matches(p: Picks, t: Title) {
   return DIMS.every(({ value }) => !p[value].length || keysOf(value, t).some((k) => p[value].includes(k)));
 }
 
-/** Your good / ok / bad split in a group, as a small bar. */
-function VerdictMix({ n }: { n: Record<Verdict, number> }) {
-  return (
-    <span className="mix" role="img" aria-label={verdictSummary(n)}>
-      {VERDICTS.filter((v) => n[v]).map((v) => <i key={v} className={`v-${v}`} style={{ flexGrow: n[v] }} />)}
-    </span>
-  );
-}
-
-/** What the card at the bottom is showing: a title you tapped or a neighbourhood. */
-type Focus = { kind: 'title'; i: number } | { kind: 'hood'; hood: Hood } | null;
-
 /**
  * The galaxy, Teli's home: every title in the library on one map, similar ones together, your
  * ratings lit up as constellations. Your picks sit in a row of cards at the bottom; swipe them and
  * the map flies from one to the next. Under them, one row: search (whose results take the picks'
  * place), filters and zoom. The filters narrow the cards and light up what matches on the map; they
  * also choose between For you, Discover, Watched and Saved, and how the map is drawn.
- * Only titles and neighbourhoods whose names are showing can be tapped.
+ * Only titles and genres whose names are showing can be tapped; a genre is picked in the filters.
  */
 export function TasteMap({ active, onSettings }: { active: boolean; onSettings: () => void }) {
   const { data, ratings, toggleWatchlist, toggleDismissed } = useStore();
@@ -143,7 +131,8 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   const [filterOpen, setFilterOpen] = useState(false);
   // Filter sections but genres start folded so the panel stays short; one with picks says how many.
   const closeFilters = useCallback(() => setFilterOpen(false), []);
-  const [focus, setFocus] = useState<Focus>(null);
+  /** A title you tapped on the map that isn't in the row, in a card of its own. */
+  const [focus, setFocus] = useState<number | null>(null);
   const [fly, setFly] = useState<FlyTo | null>(null);
   const zoomer = useRef<Zoomer | null>(null);
   const finder = useRef<DockHandle>(null);
@@ -176,7 +165,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   // went because you touched the map to move it yourself.
   const touched = useRef(0);
   useEffect(() => {
-    if (hit === null || focus || performance.now() - touched.current < 1000) return;
+    if (hit === null || focus !== null || performance.now() - touched.current < 1000) return;
     const t = setTimeout(() => goToTitle(hit), 80);
     return () => clearTimeout(t);
   }, [keyboard]);
@@ -205,6 +194,12 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
     return s;
   }, [picks, type]);
 
+  /** A tap on a genre's name on the map picks just that genre in the filters, or drops it if it's already the one. */
+  const pickGenre = ({ label }: Hood) => {
+    setPicks({ ...picks, genres: picks.genres.length === 1 && picks.genres[0] === label ? [] : [label] });
+    setQuery('');
+    setFocus(null);
+  };
   /** Adds or removes a pick. */
   const togglePick = (dim: Dimension, k: string) => {
     setPicks({ ...picks, [dim]: picks[dim].includes(k) ? picks[dim].filter((x) => x !== k) : [...picks[dim], k] });
@@ -260,18 +255,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   }, [matching, dealKey]);
   const pins = useMemo(() => items.map((r) => ORDER.get(r.title.id)!), [items]);
 
-  /** Titles to try in a group: your recommendations there first, then its best-known titles you haven't rated. */
-  const suggest = (inGroup: (t: Title, i: number) => boolean): Title[] => {
-    const fromRecs = recs.filter((r) => inGroup(r.title, ORDER.get(r.title.id)!)).slice(0, 10).map((r) => r.title);
-    const seen = new Set(fromRecs.map((t) => t.id));
-    const out = [...fromRecs];
-    for (let i = 0; i < sky.n && out.length < 12; i++) {
-      const t = CATALOG[i];
-      if (!seen.has(t.id) && !ratings.has(t.id) && !dismissed.has(t.id) && inGroup(t, i)) out.push(t);
-    }
-    return out;
-  };
-
   const clearFilters = () => {
     setRf(NO_FILTER);
     setPicks(NO_PICKS);
@@ -289,7 +272,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   const count = `${items.length.toLocaleString()}${(typed ? items.length >= MAX_RESULTS : !own && items.length >= MAX_PICKS) ? '+' : ''}`;
   const kind = typed ? 'result' : own ?? 'pick';
 
-  // The card: a tapped title wins, then a neighbourhood. Highlighting only changes the map.
   /** A title's card: in the row, or (with a way to close it) from a tap on the map. */
   const titleCard = ({ title: t, because, frontier, close }: Rec, onClose?: () => void) => {
     const r = ratings.get(t.id);
@@ -350,37 +332,8 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
     <p className="deck-add"><span>That’s all for now. Rate a few more to get new picks.</span></p>
   );
   let card = null;
-  if (focus?.kind === 'title') {
-    card = titleCard({ title: CATALOG[focus.i], score: 0 }, () => setFocus(null));
-  } else if (focus?.kind === 'hood') {
-    const hood = focus.hood;
-    const inGroup = (_: Title, i: number | undefined) => i !== undefined && i < sky.n && sky.c[i] === hood.id;
-    const mine = [...ratings.values()].filter((r) => inGroup(BY_ID.get(r.id)!, ORDER.get(r.id)));
-    const n = countVerdicts(mine);
-    const picks = suggest(inGroup);
-    card = (
-      <div className="sky-card group-card" key={`h${hood.id}`} style={{ ['--c' as string]: hood.color }}>
-        <div className="group-head">
-          <span className="swatch" />
-          <div>
-            <strong>{hood.label}</strong>
-            <small>{hood.n.toLocaleString()} titles · {mine.length ? `you've rated ${mine.length}` : 'none rated yet'}</small>
-          </div>
-          {mine.length > 0 && <VerdictMix n={n} />}
-          <button className="icon-btn ghost" onClick={() => setFocus(null)} aria-label="Close"><XIcon size={14} /></button>
-        </div>
-        {picks.length > 0 && (
-          <div className="sky-shelf">
-            {picks.map((t) => (
-              <button key={t.id} className="sky-pick" onClick={() => { setFocus({ kind: 'title', i: ORDER.get(t.id)! }); goToTitle(ORDER.get(t.id)!); }}>
-                <Poster t={t} size="sm" />
-                <span>{t.title}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
+  if (focus !== null) {
+    card = titleCard({ title: CATALOG[focus], score: 0 }, () => setFocus(null));
   }
 
   return (
@@ -391,13 +344,13 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
           finder.current?.blur();
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
-          selected={focus?.kind === 'title' ? focus.i : focus ? null : hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
-          watchedOnly={watchedOnly} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} focusHood={focus?.kind === 'hood' ? focus.hood.id : null}
-          onHood={(h) => setFocus({ kind: 'hood', hood: h })} zoom={zoomer}
+          selected={focus ?? hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
+          watchedOnly={watchedOnly} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} picked={picks.genres}
+          onHood={pickGenre} zoom={zoomer}
           onPick={(i) => {
             // A title in the row comes up there; anything else gets its own card.
             if (i !== null && finder.current?.show(i)) return;
-            setFocus(i === null ? (focus?.kind === 'hood' ? focus : null) : { kind: 'title', i });
+            setFocus(i);
           }} />
         </div>
       ) : (
@@ -407,7 +360,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
       <div className="sky-bottom" style={keyboard ? { bottom: keyboard + 8 } : undefined}>
         <div className="sky-dock" ref={dock}>
           {card}
-          <SkyDock ref={finder} active={active} covered={!!focus} query={query} items={items} dealKey={dealKey}
+          <SkyDock ref={finder} active={active} covered={focus !== null} query={query} items={items} dealKey={dealKey}
             placeholder={own ? `Search ${own}` : 'Search'}
             card={(r) => titleCard(r)} end={end}
             onQuery={(q) => {

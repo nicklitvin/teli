@@ -11,10 +11,11 @@ export interface FlyTo { x: number; y: number; w: number; h: number; key: number
  * Moves the map. `drag` zooms by a factor right away about the middle of what you can see, `step`
  * glides there, `tap` zooms in or, once fully in, back out to the whole map; `scrub` puts the view `k` of the way along the flight from one title to another.
  */
-export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void; tap(): void; scrub(a: number, b: number, k: number): void }
+export interface Zoomer { drag(f: number): void; done(): void; step(f: number): void; tap(): void; home(): void; scrub(a: number, b: number, k: number): void }
 
 const VERDICT_COLOR = { good: '#2fd393', ok: '#f8b940', bad: '#fb6b8a', dnf: '#9aa0c8' };
 const LINK = 0.045; // constellation lines longer than this (in map units) aren't drawn
+const NONE: string[] = [];
 const MAX_ZOOM = 140;
 const FULL = 100; // this far in, a tap on the zoom button goes back out
 const REACH = 16; // how far from a dot (in screen pixels) a tap still counts as on it
@@ -92,11 +93,11 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * The whole library as a sky of dots, coloured by neighbourhood, with your rated titles as bright
  * stars joined into constellations and your watchlist as rings. Drag to pan, pinch or scroll to
  * zoom. Neighbourhood names show when zoomed out, titles when zoomed in, and only named things can
- * be tapped: a title's name (or its dot) picks it, a neighbourhood's name opens it. With `names`
+ * be tapped: a title's name (or its dot) picks it, a neighbourhood's name picks its genre. With `names`
  * off, your own stars and watchlist rings are what you can tap. `watchedOnly` leaves
  * just the titles you've rated.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, watchedOnly = false, onFull, names = true, posters = false, focusHood = null, pins = null, zoom }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, watchedOnly = false, onFull, names = true, posters = false, picked = NONE, pins = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
   /** Every title you've rated, by map index. */
@@ -119,8 +120,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   posters?: boolean;
   /** A tap on a neighbourhood's name. */
   onHood?: (h: Hood) => void;
-  /** The neighbourhood whose card is open, drawn brighter. */
-  focusHood?: number | null;
+  /** The genres picked in the filters, whose names are outlined. */
+  picked?: string[];
   /** Titles with a card in the row (your picks or search results), marked on the map. */
   pins?: number[] | null;
   /** Filled in with ways to move the map, for the zoom control and search. */
@@ -159,8 +160,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   );
 
   // Everything the draw call reads, kept in a ref so pointer handlers and animation see the latest.
-  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins });
-  state.current = { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins };
+  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, picked, pins });
+  state.current = { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, picked, pins };
   // What the last frame drew a name for, in screen pixels: these are all a tap can land on.
   // Names on screen and when each appeared, so they keep their place as you move (instead of
   // reshuffling every frame) and new ones fade in. While you're dragging, pinching, scrolling or
@@ -181,7 +182,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const c = cam.current;
     if (!el || !c.w || !c.s) return;
     const ctx = el.getContext('2d')!;
-    const { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, focusHood, pins } = state.current;
+    const { byHood, rated, links, watched, highlight, selected, bottom, watchedOnly, seen, names, posters, picked, pins } = state.current;
     const hit: typeof targets.current = { titles: [], hoods: [] };
     targets.current = hit;
     const now = performance.now();
@@ -381,11 +382,11 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         if (!fits(x - w / 2, y - 12, w, 24)) continue;
         const k = appear(was.hoods, next.hoods, h.id) ?? 0;
         if (hoodAlpha * k > 0.4) hit.hoods.push({ h, box: [x - w / 2, y - 12, w, 24] });
-        ctx.globalAlpha = hoodAlpha * k * (highlight ? 0.6 : 1);
-        ctx.fillStyle = focusHood === h.id ? 'rgba(10, 12, 30, 0.95)' : 'rgba(5, 6, 16, 0.78)';
+        ctx.globalAlpha = hoodAlpha * k * (highlight && !picked.includes(h.label) ? 0.6 : 1);
+        ctx.fillStyle = picked.includes(h.label) ? 'rgba(10, 12, 30, 0.95)' : 'rgba(5, 6, 16, 0.78)';
         pill(ctx, x - w / 2, y - 12, w, 24);
         ctx.fill();
-        if (focusHood === h.id) {
+        if (picked.includes(h.label)) {
           ctx.strokeStyle = h.color;
           ctx.lineWidth = 1.5;
           ctx.stroke();
@@ -707,8 +708,11 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       tap() {
         const c = cam.current;
         if (!c.fit) return;
-        if (c.s < c.fit * FULL) return this.step(2);
-        glide({ x: EXTENT.x, y: EXTENT.y, s: c.fit });
+        if (c.s < c.fit * FULL) this.step(2);
+        else this.home();
+      },
+      home() {
+        if (cam.current.fit) glide({ x: EXTENT.x, y: EXTENT.y, s: cam.current.fit });
       },
       scrub(a, b, k) {
         const c = cam.current;
@@ -757,28 +761,45 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
 /**
  * Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map), or
- * press and drag up to zoom in, down to zoom out.
+ * slide on it: up or right to zoom in, down or left to zoom out. A tap says so in a tooltip, and a
+ * double tap goes straight back out to the whole map.
  */
 export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out: boolean }) {
-  const drag = useRef<{ id: number; from: number; y: number; moved: boolean } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; at: number; moved: boolean } | null>(null);
   // A drag shouldn't also count as a tap.
   const dragged = useRef(false);
   const [on, setOn] = useState(false);
+  const [tip, setTip] = useState(false);
+  const hide = useRef(0);
+  const tapped = useRef(-Infinity);
+  useEffect(() => () => clearTimeout(hide.current), []);
+  const tap = () => {
+    const now = performance.now();
+    if (now - tapped.current < 300) zoom.current?.home();
+    else zoom.current?.tap();
+    tapped.current = now;
+    setTip(true);
+    clearTimeout(hide.current);
+    hide.current = window.setTimeout(() => setTip(false), 3000);
+  };
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
-    drag.current = { id: e.pointerId, from: e.clientY, y: e.clientY, moved: false };
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: 0, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved) {
-      if (Math.abs(e.clientY - d.from) < 5) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
       d.moved = dragged.current = true;
       setOn(true);
+      setTip(false);
     }
-    zoom.current?.drag(Math.exp(-(e.clientY - d.y) / 110));
-    d.y = e.clientY;
+    // Up and right both zoom in.
+    const at = e.clientX - d.x - (e.clientY - d.y);
+    zoom.current?.drag(Math.exp((at - d.at) / 110));
+    d.at = at;
   };
   const up = (e: ReactPointerEvent) => {
     const d = drag.current;
@@ -790,15 +811,16 @@ export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out
     }
   };
   return (
-    <button className={`dock-btn zoom-ctl ${on ? 'on' : ''}`} aria-label={out ? 'Zoom out' : 'Zoom in'} title={`Tap to zoom ${out ? 'out' : 'in'}, or drag up and down`}
+    <button className={`dock-btn zoom-ctl ${on ? 'on' : ''}`} aria-label={out ? 'Zoom out' : 'Zoom in'}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      onClick={() => { if (!dragged.current) zoom.current?.tap(); }}
+      onClick={() => { if (!dragged.current) tap(); }}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
         e.preventDefault();
         zoom.current?.step(e.key === 'ArrowUp' ? 1.8 : 1 / 1.8);
       }}>
       <ZoomIcon out={out} size={21} strokeWidth={2.1} />
+      {tip && <span className="zoom-tip" role="status"><strong>Slide to zoom</strong>Up or right: in<br />Down or left: out<br />Double-tap: whole map</span>}
     </button>
   );
 }

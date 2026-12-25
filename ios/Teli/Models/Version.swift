@@ -10,6 +10,10 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.16.3", date: "2026-12-25", items: [
+            "Tap a genre on the map and it is picked in your filters, with its titles in the same row of cards you swipe",
+            "Slide on the zoom button any way to zoom, and double-tap it to see the whole map; a tap shows how",
+        ]),
         Note(version: "1.16.2", date: "2026-12-24", items: [
             "One look for every filter: the tiles from Show me are now used for sorting, ratings, type, genres and the map",
         ]),

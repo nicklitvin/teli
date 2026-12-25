@@ -31,7 +31,7 @@ final class Thumbs {
 /// zoom. The filters narrow the cards and light up what matches on the map; they also choose between
 /// For you, Discover, Watched and Saved, and how the map is drawn. Drag to pan, pinch to
 /// zoom. Only things with a name showing can be tapped: a title's name (or its dot) opens it, a
-/// neighbourhood's name opens its card. Names hold their place while the map moves and new ones fade
+/// genre's name picks it in the filters. Names hold their place while the map moves and new ones fade
 /// in once it settles.
 struct GalaxyView: View {
     /// What the row of cards holds. One at a time: your picks, picks from new ground, what you've
@@ -73,7 +73,6 @@ struct GalaxyView: View {
         case genres = "Genres", decades = "Decades", themes = "Themes", creators = "Creators"
         var id: String { rawValue }
     }
-    enum Focus: Equatable { case title(Int), hood(Int) }
 
     /// What the last frame drew a name for, in screen points: all a tap can land on. A class, so the
     /// Canvas can fill it in as it draws without making the view draw again.
@@ -103,7 +102,8 @@ struct GalaxyView: View {
     @State private var again = false
     /// Which kind of picks were last dealt: they wait while you look at what you've watched or saved.
     @State private var dealt: Source = .forYou
-    @State private var focus: Focus?
+    /// A title you tapped on the map that isn't in the row, in a card of its own.
+    @State private var focus: Int?
     @State private var showFilters = false
     @State private var cam = Camera()
     @State private var flight: Flight?
@@ -111,6 +111,10 @@ struct GalaxyView: View {
     @State private var pinchLast: CGFloat = 1
     /// How far the zoom control has been dragged so far, while it's being dragged.
     @State private var zoomDrag: CGFloat?
+    /// How to use the zoom button, shown for a moment after a tap on it.
+    @State private var zoomTip = false
+    @State private var zoomTipOff: Task<Void, Never>?
+    @State private var zoomTapped = Date.distantPast
     @State private var mapSize: CGSize = .zero
     @State private var targets = Targets()
     /// How much of the bottom of the map the search bar and cards cover.
@@ -348,7 +352,7 @@ struct GalaxyView: View {
         let links = Self.constellations(rated.map(\.i), sky: sky)
         let byHood = Self.byHood(sky)
         let watchedOnly = self.watchedOnly
-        let focusHood = focusedHood
+        let picked = picks[.genres] ?? []
         let selected = selectedTitle
         let bottom = cover
         let pins = Array(places.compactMap { $0 }.prefix(Self.maxResults))
@@ -364,7 +368,7 @@ struct GalaxyView: View {
             let hop: Hop? = flight.map { f in f.hop.map { Hop(a: $0.a, b: $0.b, k: f.progress(tl.date)) } } ?? swiping
             Canvas { ctx, sz in
                 Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, seen: seen,
-                          highlight: lit, watchedOnly: watchedOnly, names: names, posters: posters, focusHood: focusHood, selected: selected,
+                          highlight: lit, watchedOnly: watchedOnly, names: names, posters: posters, picked: picked, selected: selected,
                           top: top, bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
@@ -415,13 +419,8 @@ struct GalaxyView: View {
         }
     }
 
-    private var focusedHood: Int? {
-        if case .hood(let h) = focus { return h }
-        return nil
-    }
     private var selectedTitle: Int? {
-        if case .title(let i) = focus { return i }
-        return focus == nil ? place(at) : nil
+        focus ?? place(at)
     }
 
     private func zoom(at p: CGPoint, by f: Double, size: CGSize) {
@@ -457,7 +456,8 @@ struct GalaxyView: View {
     }
 
     /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
-    /// or press on it and drag up to zoom in, down to zoom out.
+    /// or slide on it: up or right to zoom in, down or left to zoom out. A tap says so in a tooltip,
+    /// and a double tap goes straight back out to the whole map.
     private func zoomControl(size: CGSize) -> some View {
         // The sign says what a tap does.
         let out = cam.fit > 0 && cam.s >= cam.fit * 100
@@ -468,21 +468,26 @@ struct GalaxyView: View {
             .background(Circle().fill(.regularMaterial))
             .overlay(Circle().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
             .contentShape(Circle())
+            .overlay(alignment: .bottomTrailing) {
+                if zoomTip { zoomTooltip }
+            }
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if zoomDrag == nil && abs(v.translation.height) < 5 { return }
+                    if zoomDrag == nil && hypot(v.translation.width, v.translation.height) < 5 { return }
+                    if zoomTip { hideZoomTip() }
                     grab()
                     hop = nil
                     if !moving { moving = true }
-                    let dy = v.translation.height - (zoomDrag ?? 0)
-                    zoomDrag = v.translation.height
-                    zoom(at: middle(size), by: exp(-dy / 110), size: size)
+                    // Up and right both zoom in.
+                    let slid: CGFloat = v.translation.width - v.translation.height
+                    let step: CGFloat = slid - (zoomDrag ?? 0)
+                    zoomDrag = slid
+                    zoom(at: middle(size), by: exp(Double(step) / 110), size: size)
                 }
-                .onEnded { v in
+                .onEnded { _ in
                     if zoomDrag == nil {
-                        // A tap: zoom in, or back out to everything once there's no further in to go.
-                        if cam.s >= cam.fit * 100 { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
+                        tapZoom(size)
                     } else {
                         zoomDrag = nil
                         settle()
@@ -499,6 +504,43 @@ struct GalaxyView: View {
             @unknown default: break
             }
         }
+    }
+
+    /// Zooms in, or back out to everything on a double tap or once there's no further in to go.
+    private func tapZoom(_ size: CGSize) {
+        let now = Date()
+        let twice = now.timeIntervalSince(zoomTapped) < 0.3
+        zoomTapped = now
+        if twice || cam.s >= cam.fit * 100 { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
+        withAnimation(.easeOut(duration: 0.2)) { zoomTip = true }
+        zoomTipOff?.cancel()
+        zoomTipOff = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { hideZoomTip() }
+        }
+    }
+
+    private func hideZoomTip() {
+        zoomTipOff?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { zoomTip = false }
+    }
+
+    private var zoomTooltip: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Slide to zoom").fontWeight(.bold).foregroundStyle(Theme.onGlow)
+            Text("Up or right: in")
+            Text("Down or left: out")
+            Text("Double-tap: whole map")
+        }
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(Theme.onGlow.opacity(0.75))
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
+        .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
+        .fixedSize()
+        .offset(y: -58)
+        .allowsHitTesting(false)
+        .transition(.opacity)
     }
 
     /// The first layout can come with no size yet; fit the map once it has one, or it stays blank.
@@ -584,10 +626,17 @@ struct GalaxyView: View {
         if let pick {
             // A title in the row comes up there; anything else gets its own card.
             if let k = places.firstIndex(of: pick) { return go(to: k) }
-            return focus = .title(pick)
+            return focus = pick
         }
-        if let h = targets.hoods.first(where: { on($0.box) }) { return focus = .hood(h.id) }
-        if case .hood = focus { return }
+        if let h = targets.hoods.first(where: { on($0.box) }) { return pickGenre(sky.hoods[h.id].label) }
+        focus = nil
+    }
+
+    /// Picks just that genre in the filters, or drops it if it's already the one.
+    private func pickGenre(_ g: String) {
+        let only: Set<String> = [g]
+        picks[.genres] = picks[.genres] == only ? Set<String>() : only
+        query = ""
         focus = nil
     }
 
@@ -650,7 +699,7 @@ struct GalaxyView: View {
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], seen: Set<Int>, highlight: Set<Int>?, watchedOnly: Bool, names: Bool, posters: Bool,
-                     focusHood: Int?, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
+                     picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -807,9 +856,9 @@ struct GalaxyView: View {
                 guard fits(rect), let k = appear(was.hoods, h.id) else { continue }
                 nowHoods[h.id] = was.hoods[h.id] ?? now
                 if hoodAlpha * k > 0.4 { targets.hoods.append((id: h.id, box: rect)) }
-                ctx.opacity = hoodAlpha * k * (highlight != nil ? 0.6 : 1)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 12), with: .color(Color(hex: 0x050610).opacity(focusHood == h.id ? 0.95 : 0.78)))
-                if focusHood == h.id { ctx.stroke(Path(roundedRect: rect, cornerRadius: 12), with: .color(h.color), lineWidth: 1.5) }
+                ctx.opacity = hoodAlpha * k * (highlight != nil && !picked.contains(h.label) ? 0.6 : 1)
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 12), with: .color(Color(hex: 0x050610).opacity(picked.contains(h.label) ? 0.95 : 0.78)))
+                if picked.contains(h.label) { ctx.stroke(Path(roundedRect: rect, cornerRadius: 12), with: .color(h.color), lineWidth: 1.5) }
                 ctx.fill(Path(ellipseIn: CGRect(x: rect.minX + 8.5, y: rect.midY - 3.5, width: 7, height: 7)), with: .color(h.color))
                 ctx.draw(text, at: CGPoint(x: rect.minX + 21, y: rect.midY), anchor: .leading)
                 ctx.opacity = 1
@@ -1683,53 +1732,8 @@ struct GalaxyView: View {
     }
 
     @ViewBuilder private var card: some View {
-        switch focus {
-        case .title(let i):
+        if let i = focus {
             titleCard(Rec(title: catalog.titles[i], score: 0), onClose: { focus = nil }).padding(.horizontal, 12)
-        case .hood(let id):
-            groupCard(label: sky.hoods[id].label, color: sky.hoods[id].color, total: sky.hoods[id].n) { _, i in sky.hood(at: i)?.id == id }
-        case nil:
-            EmptyView()
         }
-    }
-
-    /// A neighbourhood: how much of it you've rated, and titles to try there.
-    private func groupCard(label: String, color: Color, total: Int, inGroup: @escaping (Title, Int) -> Bool) -> some View {
-        let mine = store.ratings.values.filter { r in catalog.order(of: r.id).map { inGroup(catalog.titles[$0], $0) } ?? false }
-        var picks = store.recommendations.filter { r in catalog.order(of: r.id).map { inGroup(r.title, $0) } ?? false }.prefix(10).map(\.title)
-        if picks.count < 12 {
-            for (i, t) in catalog.titles.prefix(sky.count).enumerated() where picks.count < 12 {
-                if store.ratings[t.id] == nil && !store.isDismissed(t.id) && !picks.contains(t) && inGroup(t, i) { picks.append(t) }
-            }
-        }
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Circle().fill(color).frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                    Text("\(total.formatted()) titles · \(mine.isEmpty ? "none rated yet" : "you’ve rated \(mine.count)")")
-                        .font(.system(size: 12.5)).foregroundStyle(Theme.text2)
-                }
-                Spacer()
-                Button { focus = nil } label: { Image(systemName: "xmark").foregroundStyle(Theme.text2) }.accessibilityLabel("Close")
-            }
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 10) {
-                    ForEach(picks) { t in
-                        Button { router.open(t.id) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                PosterView(title: t, px: 250).frame(width: 74, height: 111).clipShape(RoundedRectangle(cornerRadius: 8))
-                                Text(t.title).font(.system(size: 11.5, weight: .medium)).lineLimit(2).frame(width: 74, alignment: .leading)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial))
-        .padding(.horizontal, 12)
     }
 }
