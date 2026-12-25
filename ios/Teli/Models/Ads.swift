@@ -1,0 +1,84 @@
+import Foundation
+import GoogleMobileAds
+import Observation
+
+/// Google AdMob native ads, for the ads between cards. The app ID and ad unit ID are in project.yml
+/// (GADApplicationIdentifier and TeliNativeAdUnitID). Debug and TestFlight builds show Google's test
+/// ads instead: tapping your own live ads can get an AdMob account suspended.
+@Observable
+final class Ads: NSObject, NativeAdLoaderDelegate {
+    static let shared = Ads()
+
+    /// Titles between ads: two, then an ad.
+    private static let every = 2
+
+    /// Loaded ads, in the order they're shown. Nothing here (offline, say) means a row with no ads.
+    private(set) var loaded: [NativeAd] = []
+    var isReady: Bool { !loaded.isEmpty }
+
+    @ObservationIgnored private var loader: AdLoader?
+    @ObservationIgnored private var asked = Date.distantPast
+
+    /// Google's public test unit for native ads.
+    private static let testUnit = "ca-app-pub-3940256099942544/3986624511"
+
+    /// True for debug builds and TestFlight installs (their App Store receipt is a sandbox one).
+    private static var isTestBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+        #endif
+    }
+
+    private static var unit: String {
+        if isTestBuild { return testUnit }
+        return Bundle.main.object(forInfoDictionaryKey: "TeliNativeAdUnitID") as? String ?? ""
+    }
+
+    func start() {
+        guard loader == nil, !Self.unit.isEmpty else { return }
+        MobileAds.shared.start()
+        load()
+    }
+
+    /// The nth ad in a row, going round again if there aren't that many.
+    func ad(_ n: Int) -> NativeAd? { loaded.isEmpty ? nil : loaded[n % loaded.count] }
+
+    /// The nth ad came up: gets more once you're near the last of them.
+    func shown(_ n: Int) {
+        if n >= loaded.count - 2 && loaded.count < 40 { load() }
+    }
+
+    private func load() {
+        guard loader?.isLoading != true, Date().timeIntervalSince(asked) > 20 else { return }
+        asked = Date()
+        let several = MultipleAdsAdLoaderOptions()
+        several.numberOfAds = 5
+        let next = AdLoader(adUnitID: Self.unit, rootViewController: nil, adTypes: [.native], options: [several])
+        next.delegate = self
+        loader = next
+        next.load(Request())
+    }
+
+    func adLoader(_ adLoader: AdLoader, didReceive nativeAd: NativeAd) { loaded.append(nativeAd) }
+    func adLoader(_ adLoader: AdLoader, didFailToReceiveAdWithError error: any Error) {}
+
+    // MARK: Places in the row
+
+    /// Which slot of the row a card is in, with an ad after every few.
+    static func slot(of card: Int) -> Int { card + card / every }
+
+    static func isAd(_ slot: Int) -> Bool { slot % (every + 1) == every }
+
+    /// Which ad is in an ad's slot, counting from 0.
+    static func number(_ slot: Int) -> Int { slot / (every + 1) }
+
+    /// How far along the cards a place in the row is: it waits at the card before while an ad is up.
+    static func card(at slot: Double) -> Double {
+        let size = Double(every + 1)
+        let group: Double = (slot / size).rounded(.down)
+        let into: Double = slot - group * size
+        return group * Double(every) + min(into, Double(every - 1)) + max(0, into - Double(every))
+    }
+}

@@ -144,6 +144,10 @@ struct GalaxyView: View {
     /// How far the row of cards is scrolled, in cards.
     @State private var deckAt = 0.0
     @State private var deckID: Int?
+    /// The row has an ad after every few cards, so its slots (which `deckID` counts) aren't its cards.
+    @State private var withAds = false
+    /// The slot in the middle: `at`'s, or the ad's after it.
+    @State private var slotAt = 0
     /// Changes with each new set of cards, so the row starts over from its first card.
     @State private var deckKey = 0
     /// The flight to a new set's first card, waiting for a pause in typing.
@@ -163,6 +167,7 @@ struct GalaxyView: View {
 
     private let sky = SkyData.shared
     private let catalog = Catalog.shared
+    private let ads = Ads.shared
 
     struct Camera: Equatable { var x = 0.5, y = 0.5, s = 0.0, fit = 0.0 }
     /// Travelling between two titles, `k` of the way: drawn as a trail.
@@ -221,6 +226,8 @@ struct GalaxyView: View {
                 kept = back ? browsed : []
                 startOver(from: back ? browsedTo : 0)
             }
+            .onAppear { ads.start() }
+            .onChange(of: ads.isReady) { bringInAds() }
             .onChange(of: store.data.watchlist) { refill() }
             .onChange(of: store.data.dismissed) { deal(); refill() }
             .onChange(of: store.ratedCount) { deal(); refill() }
@@ -1081,10 +1088,29 @@ struct GalaxyView: View {
     /// A different set of cards: puts one in the middle and, once typing pauses, flies to it.
     private func startOver(from k: Int, after wait: Int = 260) {
         setCards()
+        withAds = ads.isReady && typed.isEmpty
         deckKey += 1
         focus = nil
         center(k, after: wait)
-        deckID = at
+        deckID = slotAt
+    }
+
+    private func slot(_ card: Int) -> Int { withAds ? Ads.slot(of: card) : card }
+
+    /// The first ads loaded: puts them in the row, once it's still, without moving you off your card.
+    private func bringInAds() {
+        guard ads.isReady, !withAds, typed.isEmpty else { return }
+        guard !moving else {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                bringInAds()
+            }
+            return
+        }
+        withAds = true
+        slotAt = slot(at)
+        deckKey += 1
+        deckID = slotAt
     }
 
     /// The same set, changed by something you rated, saved or hid. You stay on the card you're on.
@@ -1098,6 +1124,7 @@ struct GalaxyView: View {
         hop = nil
         at = max(0, min(k, cards.count - 1))
         deckAt = Double(at)
+        slotAt = slot(at)
         reached()
         guard let i = place(at), i != landed else { return }
         takeoff = Task { @MainActor in
@@ -1141,20 +1168,24 @@ struct GalaxyView: View {
         focus = nil
         at = k
         deckAt = Double(k)
+        slotAt = slot(k)
         landed = place(k)
         reached()
         // The row scrolls by itself here; the map has its own flight, so it ignores the row.
         steppingUntil = Date().addingTimeInterval(0.7)
-        withAnimation(.smooth(duration: 0.45)) { deckID = k }
+        withAnimation(.smooth(duration: 0.45)) { deckID = slotAt }
         if let i = place(k) { flyToTitle(i, from: from) }
     }
 
-    /// The row was swiped to `p` (in cards): put the map as far along the flight between the two
+    /// The row was swiped to `s` (in slots): put the map as far along the flight between the two
     /// titles as the finger is between their cards.
-    private func swiped(to p: Double) {
+    private func swiped(to s: Double) {
         guard !cards.isEmpty, focus == nil, Date() > steppingUntil else { return }
-        // The last card isn't a title: the view waits at the one before.
-        let p = min(Double(cards.count - 1), max(0, p))
+        let inRow = min(Double(slot(cards.count)), max(0, s))
+        let here = Int(inRow.rounded())
+        if here != slotAt { slotAt = here }
+        // Ads and the last slot aren't titles: the view waits at the one before.
+        let p = min(Double(cards.count - 1), withAds ? Ads.card(at: inRow) : inRow)
         guard abs(p - deckAt) > 0.004 else { return }
         deckAt = p
         takeoff?.cancel()
@@ -1212,18 +1243,18 @@ struct GalaxyView: View {
         let pitch = width + 10
         return ScrollView(.horizontal) {
             LazyHStack(spacing: 10) {
-                ForEach(Array(cards.enumerated()), id: \.offset) { k, r in
-                    titleCard(r)
+                ForEach(0..<slot(cards.count), id: \.self) { s in
+                    slotCard(s)
                         .frame(width: width, height: Self.cardHeight)
-                        .opacity(k == at ? 1 : 0.6)
+                        .opacity(s == slotAt ? 1 : 0.6)
                         .overlay {
                             // The edge of the next card: a tap steps to it.
-                            if k != at { Color.clear.contentShape(Rectangle()).onTapGesture { go(to: k) } }
+                            if s != slotAt { Color.clear.contentShape(Rectangle()).onTapGesture { step(to: s) } }
                         }
                 }
                 endCard
                     .frame(width: width, height: Self.cardHeight)
-                    .id(cards.count)
+                    .id(slot(cards.count))
             }
             .scrollTargetLayout()
             .background(
@@ -1241,6 +1272,34 @@ struct GalaxyView: View {
         .coordinateSpace(.named("deck"))
         .frame(height: Self.cardHeight)
         .id(deckKey)
+    }
+
+    /// What's in a slot of the row: a title, or an ad.
+    @ViewBuilder private func slotCard(_ s: Int) -> some View {
+        if withAds && Ads.isAd(s) {
+            let n = Ads.number(s)
+            if let ad = ads.ad(n) {
+                AdCard(ad: ad)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border).allowsHitTesting(false))
+                    .onAppear { ads.shown(n) }
+            }
+        } else if let k = card(in: s) {
+            titleCard(cards[k])
+        }
+    }
+
+    private func card(in s: Int) -> Int? {
+        let k = withAds ? Int(Ads.card(at: Double(s))) : s
+        return cards.indices.contains(k) ? k : nil
+    }
+
+    private func step(to s: Int) {
+        if withAds && Ads.isAd(s) {
+            withAnimation(.smooth(duration: 0.45)) { deckID = s }
+        } else if let k = card(in: s) {
+            go(to: k)
+        }
     }
 
     private static let cardHeight: CGFloat = 134

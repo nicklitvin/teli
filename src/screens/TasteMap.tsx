@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { MediaType, Title } from '../types';
 import { BY_ID, CATALOG, GENRE_COLORS, ORDER, metaLine } from '../lib/catalog';
 import { NO_FILTER, byVerdict, filtering, passes, type ReviewFilter } from '../lib/rating';
+import { useAds } from '../lib/ads';
 import { useDeal, type Mode } from '../lib/deal';
 import { recommend, type Rec } from '../lib/recommend';
 import { normalize, search } from '../lib/search';
@@ -139,6 +140,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   /** The title whose card is in the middle of the row. */
   const [hit, setHit] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  const ads = useAds();
   const [adding, setAdding] = useState(false);
   const keyboard = useKeyboard(active);
   const [names, setNames] = usePref<'on' | 'off'>('teli:sky-names', 'on', ['on', 'off']);
@@ -360,7 +362,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
       <div className="sky-bottom" style={keyboard ? { bottom: keyboard + 8 } : undefined}>
         <div className="sky-dock" ref={dock}>
           {card}
-          <SkyDock ref={finder} active={active} covered={focus !== null} query={query} items={items} dealKey={dealKey}
+          <SkyDock ref={finder} active={active} covered={focus !== null} query={query} items={items} dealKey={dealKey} ads={ads && !typed}
             placeholder={own ? `Search ${own}` : 'Search'}
             card={(r) => titleCard(r)} end={end}
             onQuery={(q) => {

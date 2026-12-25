@@ -1,6 +1,8 @@
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref, useState } from 'react';
 import { ORDER } from '../lib/catalog';
 import type { Rec } from '../lib/recommend';
+import { cardAt, isAd, slotOf } from '../lib/ads';
+import { AdCard } from './AdCard';
 import { SearchIcon, XIcon } from './Icons';
 
 const NEAR = 4; // cards drawn either side of the one in the middle; the rest are empty slots
@@ -20,7 +22,7 @@ export interface DockHandle {
  * searched for), then one row with the search field and `tools`. Swipe the cards and the map
  * flies from one title to the next, tied to your finger; tap the edge of the next card to step.
  */
-export function SkyDock({ ref, active, covered, query, onQuery, placeholder, items, dealKey, card, end, tools, onLand, onScrub }: {
+export function SkyDock({ ref, active, covered, query, onQuery, placeholder, items, dealKey, ads, card, end, tools, onLand, onScrub }: {
   ref: Ref<DockHandle>;
   active: boolean;
   /** Another card is up, so the row steps aside until it closes. */
@@ -31,6 +33,8 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
   items: Rec[];
   /** Changes when `items` is a different set (not just one card fewer), so the row starts over. */
   dealKey: string;
+  /** Put an ad after every few cards. */
+  ads: boolean;
   card: (r: Rec) => ReactNode;
   /** The last card, after everything. */
   end: ReactNode;
@@ -42,6 +46,10 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
   onScrub: (a: number, b: number, k: number) => void;
 }) {
   const [at, setAt] = useState(0);
+  /** The slot in the middle: `at`'s, or the ad's after it. */
+  const [mid, setMid] = useState(0);
+  const slot = (k: number) => (ads ? slotOf(k) : k);
+  const slots = slot(items.length);
   const input = useRef<HTMLInputElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   /** Where the row was last put or seen, in cards, so only real movement moves the map. */
@@ -68,7 +76,8 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
     heading.current = null;
     left.current.set(dealKey, k);
     setAt(k);
-    if (deck.current) deck.current.scrollLeft = k * pitch();
+    setMid(slot(k));
+    if (deck.current) deck.current.scrollLeft = slot(k) * pitch();
   };
 
   // A different set starts over (or picks up where you left it); a card leaving this one lets the
@@ -95,8 +104,10 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
 
   // Hidden rows lose their place in some browsers: put it back when they return.
   useLayoutEffect(() => {
-    if (!covered && active && deck.current) deck.current.scrollLeft = pos.current * pitch();
-  }, [covered, active]);
+    if (!covered && active && deck.current) deck.current.scrollLeft = slot(Math.round(pos.current)) * pitch();
+    setMid(slot(Math.round(pos.current)));
+    // Ads arriving move the cards along, too.
+  }, [covered, active, ads]);
 
   useImperativeHandle(ref, () => ({
     blur() {
@@ -117,27 +128,29 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
   const scrolled = () => {
     const w = pitch();
     if (!w || !ids.length) return;
-    // The last slot isn't a title: the view waits at the last one.
-    const p = Math.max(0, Math.min(ids.length - 1, deck.current!.scrollLeft / w));
+    const s = Math.max(0, Math.min(slots, deck.current!.scrollLeft / w));
+    setMid(Math.round(s));
+    // Ads and the last slot aren't titles: the view waits at the one before.
+    const p = Math.min(ids.length - 1, ads ? cardAt(s) : s);
     if (Math.abs(p - pos.current) < 0.004) return;
     pos.current = p;
     clearTimeout(takeoff.current);
     opened.current = true;
     const a = Math.floor(p);
     onScrub(ids[a], ids[Math.min(ids.length - 1, a + 1)], p - a);
-    const mid = Math.round(p);
-    if (mid !== at) {
-      setAt(mid);
-      left.current.set(dealKey, mid);
-      landed.current = ids[mid];
-      onLand(mid, false);
+    const k = Math.round(p);
+    if (k !== at) {
+      setAt(k);
+      left.current.set(dealKey, k);
+      landed.current = ids[k];
+      onLand(k, false);
     }
   };
 
+  const scrollTo = (s: number) => deck.current?.scrollTo({ left: s * pitch(), behavior: calm() ? 'auto' : 'smooth' });
   const stepTo = (k: number) => {
-    const to = Math.max(0, Math.min(ids.length, k));
-    heading.current = to;
-    deck.current?.scrollTo({ left: to * pitch(), behavior: calm() ? 'auto' : 'smooth' });
+    heading.current = Math.max(0, Math.min(ids.length, k));
+    scrollTo(slot(heading.current));
   };
 
   const keys = (e: KeyboardEvent) => {
@@ -154,11 +167,16 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
   return (
     <>
       <div className="deck" ref={deck} hidden={covered} onScroll={scrolled} onPointerDown={() => { heading.current = null; }}>
-        {items.map((r, k) => (
-          <div key={r.title.id} className={`deck-slot ${k === at ? 'mid' : ''}`} onClick={k === at ? undefined : () => stepTo(k)}>
-            {Math.abs(k - at) <= NEAR && <div inert={k !== at}>{card(r)}</div>}
-          </div>
-        ))}
+        {Array.from({ length: slots }, (_, s) => {
+          const ad = ads && isAd(s);
+          const r = items[ads ? cardAt(s) : s];
+          return (
+            <div key={ad ? `ad${s}` : r.title.id} className={`deck-slot ${s === mid ? 'mid' : ''}`} onClick={s === mid ? undefined : () => scrollTo(s)}>
+              {ad ? <div inert={s !== mid}><AdCard near={Math.abs(s - mid) <= 1} /></div>
+                : Math.abs(s - mid) <= NEAR && <div inert={s !== mid}>{card(r)}</div>}
+            </div>
+          );
+        })}
         <div className="deck-slot mid">{end}</div>
       </div>
       <div className="search-bar" role="search">

@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.17.0',
+    date: '2026-12-25',
+    items: ['Now and then the row of cards has an ad: just swipe past it'],
+  },
+  {
     version: '1.16.3',
     date: '2026-12-25',
     items: [
