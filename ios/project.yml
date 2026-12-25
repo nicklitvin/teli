@@ -43,11 +43,11 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
-        # AdMob: Teli's app ID, and its native ad unit for the ads between cards. Both are made in the
-        # AdMob account Orbit Hop uses (ca-app-pub-9446797371239289); each app needs its own. Until
-        # then: Google's sample app ID, and no unit, so App Store installs have no ads.
-        GADApplicationIdentifier: ca-app-pub-3940256099942544~1458002511
-        TeliNativeAdUnitID: ""
+        # AdMob: Teli's app ID, and its native ad unit for the ads between cards ("Between cards"). Both are
+        # in the AdMob account Orbit Hop uses (ca-app-pub-9446797371239289); each app has its own.
+        # An empty unit turns ads off in App Store installs.
+        GADApplicationIdentifier: ca-app-pub-9446797371239289~4483260084
+        TeliNativeAdUnitID: ca-app-pub-9446797371239289/6123965610
         # Ad networks that may credit an install to an ad, from Google's list.
         SKAdNetworkItems:
           - SKAdNetworkIdentifier: cstr6suwn9.skadnetwork
