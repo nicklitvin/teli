@@ -1,6 +1,7 @@
 import Foundation
 import GoogleMobileAds
 import Observation
+import UserMessagingPlatform
 
 /// Google AdMob native ads, for the ads between cards. The app ID and ad unit ID are in project.yml
 /// (GADApplicationIdentifier and TeliNativeAdUnitID). Debug and TestFlight builds show Google's test
@@ -18,6 +19,10 @@ final class Ads: NSObject, NativeAdLoaderDelegate {
 
     @ObservationIgnored private var loader: AdLoader?
     @ObservationIgnored private var asked = Date.distantPast
+    @ObservationIgnored private var asking = false
+
+    /// Where the law gives you a say over ads (the EU, UK and Switzerland), Settings has a row to change it.
+    private(set) var hasChoices = false
 
     /// Google's public test unit for native ads.
     private static let testUnit = "ca-app-pub-3940256099942544/3986624511"
@@ -36,8 +41,44 @@ final class Ads: NSObject, NativeAdLoaderDelegate {
         return Bundle.main.object(forInfoDictionaryKey: "TeliNativeAdUnitID") as? String ?? ""
     }
 
-    func start() {
-        guard loader == nil, !Self.unit.isEmpty else { return }
+    /// Asks for consent where it's needed, with Google's own form (written in AdMob, under Privacy &
+    /// messaging), then loads ads. Everywhere else no form comes up. No answer, no ads.
+    @MainActor func start() {
+        guard loader == nil, !asking, !Self.unit.isEmpty else { return }
+        asking = true
+        Task { @MainActor in
+            defer { asking = false }
+            let info = ConsentInformation.shared
+            let parameters = RequestParameters()
+            #if DEBUG
+            // Pretends to be in the EU, to see the form: ScreenshotTests uses it.
+            if ProcessInfo.processInfo.arguments.contains("-inEurope") {
+                info.reset()
+                let debug = DebugSettings()
+                debug.geography = .EEA
+                parameters.debugSettings = debug
+            }
+            #endif
+            do {
+                try await info.requestConsentInfoUpdate(with: parameters)
+                try await ConsentForm.loadAndPresentIfRequired(from: nil)
+            } catch {
+                print("Ad consent: \(error.localizedDescription)")
+            }
+            hasChoices = info.privacyOptionsRequirementStatus == .required
+            // With no connection this is still the last visit's answer.
+            if info.canRequestAds { begin() }
+        }
+    }
+
+    /// Google's form again, to change your answer.
+    @MainActor func choose() async {
+        try? await ConsentForm.presentPrivacyOptionsForm(from: nil)
+        if ConsentInformation.shared.canRequestAds { begin() }
+    }
+
+    private func begin() {
+        guard loader == nil else { return }
         // Ads are chosen by what's on screen, not by following you around: that's what the privacy
         // policy and the App Store privacy label say.
         MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled

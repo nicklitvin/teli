@@ -77,6 +77,12 @@ struct SettingsView: View {
                         Button { Task { router.notify(await noAds.restore()) } } label: {
                             row("arrow.clockwise", "Restore purchase", "If you’ve already removed ads")
                         }
+                        if Ads.shared.hasChoices {
+                            Divider().overlay(Theme.border)
+                            Button { Task { await Ads.shared.choose() } } label: {
+                                row("slider.horizontal.3", "Ad privacy choices", "Change what you agreed to", chevron: true)
+                            }
+                        }
                     }
                 }
                 .buttonStyle(.plain)

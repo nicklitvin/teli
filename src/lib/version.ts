@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.19.6',
+    date: '2026-12-26',
+    items: ['In the EU, UK and Switzerland, the iPhone app asks before showing ads'],
+  },
+  {
     version: '1.19.5',
     date: '2026-12-25',
     items: ['Settings links to the privacy policy'],

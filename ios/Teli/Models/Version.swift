@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.19.6", date: "2026-12-26", items: [
+            "In the EU, UK and Switzerland, Teli asks before showing ads, and Settings has Ad privacy choices",
+        ]),
         Note(version: "1.19.5", date: "2026-12-25", items: [
             "Settings links to the privacy policy and support",
         ]),

@@ -9,12 +9,15 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.19.5"
+    MARKETING_VERSION: "1.19.6"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   GoogleMobileAds:
     url: https://github.com/googleads/swift-package-manager-google-mobile-ads
     majorVersion: 13.0.0
+  GoogleUserMessagingPlatform:  # the ad consent form
+    url: https://github.com/googleads/swift-package-manager-google-user-messaging-platform
+    majorVersion: 3.0.0
 targets:
   Teli:
     type: application
@@ -32,6 +35,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: GoogleMobileAds
+      - package: GoogleUserMessagingPlatform
     info:
       path: Teli/Info.plist
       properties:

@@ -56,6 +56,24 @@ final class Screenshots: XCTestCase {
         try shoot("watched")
     }
 
+    /// Not for the listing: checks the ad consent form comes up for someone in the EU.
+    func testConsent() throws {
+        app.terminate()
+        app.launchArguments = ["-inEurope"]
+        app.launch()
+        let form = app.webViews.firstMatch
+        XCTAssertTrue(form.waitForExistence(timeout: 40))
+        sleep(4)
+        try shoot("consent")
+        let agree = app.buttons["Consent"].firstMatch
+        XCTAssertTrue(agree.waitForExistence(timeout: 5))
+        agree.tap()
+        sleep(4)
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ad privacy choices'")).firstMatch.waitForExistence(timeout: 10))
+        try shoot("consent-settings")
+    }
+
     func testStats() throws {
         app.buttons["Settings"].firstMatch.tap()
         sleep(2)
