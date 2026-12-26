@@ -365,13 +365,15 @@ struct GalaxyView: View {
     /// `top` is how much of it the status bar covers.
     private func map(size: CGSize, top: CGFloat) -> some View {
         let all = ratedIdx
-        let rated = verdicts.isEmpty && !again ? all : all.filter { r in store.data.reviews[catalog.titles[r.i].id].map(passes) ?? true }
+        let savedOnly = source == .saved
+        let shown = verdicts.isEmpty && !again ? all : all.filter { r in store.data.reviews[catalog.titles[r.i].id].map(passes) ?? true }
+        let rated: [(i: Int, v: Verdict)] = savedOnly ? [] : shown
         let watch = watchedOnly ? [] : watchIdx
-        let seen = Set(all.map(\.i))
+        // With Watched or Saved, the map holds only those titles.
+        let mine: Set<Int>? = watchedOnly ? Set(all.map(\.i)) : savedOnly ? Set(watch) : nil
         let lit = self.lit
         let links = Self.constellations(rated.map(\.i), sky: sky)
         let byHood = Self.byHood(sky)
-        let watchedOnly = self.watchedOnly
         let picked = picks[.genres] ?? []
         let selected = selectedTitle
         let bottom = cover
@@ -387,8 +389,8 @@ struct GalaxyView: View {
             // A flight between two results trails like a swipe does.
             let hop: Hop? = flight.map { f in f.hop.map { Hop(a: $0.a, b: $0.b, k: f.progress(tl.date)) } } ?? swiping
             Canvas { ctx, sz in
-                Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, seen: seen,
-                          highlight: lit, watchedOnly: watchedOnly, names: names, posters: posters, picked: picked, selected: selected,
+                Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, only: mine,
+                          highlight: lit, names: names, posters: posters, picked: picked, selected: selected,
                           top: top, bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
@@ -700,7 +702,7 @@ struct GalaxyView: View {
     }
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
-                     watch: [Int], links: [(Int, Int)], seen: Set<Int>, highlight: Set<Int>?, watchedOnly: Bool, names: Bool, posters: Bool,
+                     watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?, names: Bool, posters: Bool,
                      picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
@@ -735,8 +737,8 @@ struct GalaxyView: View {
             }
         }
         // Dots: well-known titles a little bigger, everything a bit bigger as you zoom in. Showing only
-        // what you've seen leaves them out (your stars are drawn below).
-        if !watchedOnly {
+        // what you've seen or saved leaves them out (your stars and rings are drawn below).
+        if only == nil {
             for (hid, ids) in byHood.enumerated() {
                 var dim = Path()
                 var bright = Path()
@@ -867,20 +869,23 @@ struct GalaxyView: View {
             }
         }
         // Zoomed in: titles, your stars first (highlighted ones before the rest), then the best known.
-        // Showing only what you've seen, your stars are named at any zoom.
-        let onlyMine = watchedOnly
-        if zoom > 3 || (onlyMine && !rated.isEmpty) {
+        // Showing only what you've seen or saved, those are named at any zoom.
+        let onlyMine = only != nil
+        let ringed: [Int] = onlyMine ? watch : []
+        if zoom > 3 || (onlyMine && !(rated.isEmpty && ringed.isEmpty)) {
             let titleAlpha = onlyMine ? 1 : min(1, (zoom - 3) / 2)
-            let mine = Set(rated.map(\.i))
+            let mine = Set(rated.map(\.i) + ringed)
             // Your highlighted stars, your other stars, names already showing, then the best known.
             // Titles in the row of cards come before all of them.
             let results = Set(pins)
             var picks = pins
             picks += rated.map(\.i).filter { !faded($0) && !results.contains($0) }
             picks += rated.map(\.i).filter { faded($0) && !results.contains($0) }
+            picks += ringed.filter { !faded($0) && !results.contains($0) }
+            picks += ringed.filter { faded($0) && !results.contains($0) }
             var queued = Set(picks)
             for i in was.titles.keys.sorted() where i < sky.count && !queued.contains(i) && !faded(i)
-                && !(watchedOnly && !seen.contains(i)) {
+                && only?.contains(i) ?? true {
                 picks.append(i)
                 queued.insert(i)
             }

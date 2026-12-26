@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.19.1',
+    date: '2026-12-25',
+    items: ['Saved shows only your saved titles on the map, the way Watched does'],
+  },
+  {
     version: '1.19.0',
     date: '2026-12-25',
     items: [

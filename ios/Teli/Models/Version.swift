@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.19.1", date: "2026-12-25", items: [
+            "Saved shows only your saved titles on the map, the way Watched does",
+        ]),
         Note(version: "1.19.0", date: "2026-12-25", items: [
             "Remove ads for good with a one-time purchase: tap Remove ads on any ad, or find it in Settings (iPhone)",
             "Teli counts which buttons and filters get used, anonymously, to decide what to improve. Never what you search for, write, or which titles you rate",

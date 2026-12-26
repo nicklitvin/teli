@@ -124,7 +124,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   syncSky();
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
   const [type, setType] = useState<MediaType | null>(null);
-  /** The cards hold what you've rated (with only those on the map) or saved, instead of your picks. */
+  /** The cards hold what you've rated or saved instead of your picks, and the map shows only those. */
   const [own, setOwn] = useState<'watched' | 'saved' | null>(null);
   const watchedOnly = own === 'watched';
   const [sort, setSort] = useState<Sort>('new');
@@ -370,7 +370,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
           selected={focus ?? hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
-          watchedOnly={watchedOnly} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} picked={picks.genres}
+          own={own} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} picked={picks.genres}
           onHood={pickGenre} zoom={zoomer}
           onPick={(i) => {
             // A title in the row comes up there; anything else gets its own card.
