@@ -80,14 +80,7 @@ export default function App() {
   // How things stand each visit, so settings nobody changes show up too.
   useEffect(() => trackVisits(() => {
     const d = dataRef.current;
-    let names = true, posters = false;
-    try {
-      names = localStorage.getItem('teli:sky-names') !== 'off';
-      posters = localStorage.getItem('teli:sky-posters') === 'on';
-    } catch {
-      /* storage unavailable: the defaults */
-    }
-    return { names, posters, rated: ratedCount(d), saved: d.watchlist.length, hidden: d.dismissed.length };
+    return { rated: ratedCount(d), saved: d.watchlist.length, hidden: d.dismissed.length };
   }), []);
   const closeGuide = useCallback(() => {
     setGuide(false);

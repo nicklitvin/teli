@@ -58,8 +58,6 @@ struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(\.scenePhase) private var phase
     @State private var noAds = NoAds.shared
-    @AppStorage("teli.sky.names") private var names = true
-    @AppStorage("teli.sky.posters") private var posters = false
     /// You've seen the guide.
     @AppStorage("teli.guided") private var guided = false
 
@@ -107,7 +105,7 @@ struct RootView: View {
             // How things stand each visit, so settings nobody changes show up too.
             if now == .active {
                 Task { await offerUpdate() }
-                Track.open(["names": names, "posters": posters, "ads_removed": noAds.owned, "rated": store.ratedCount,
+                Track.open(["ads_removed": noAds.owned, "rated": store.ratedCount,
                             "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
             } else if now == .background {
                 Track.close()

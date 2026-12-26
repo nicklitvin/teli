@@ -87,8 +87,6 @@ struct GalaxyView: View {
 
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
-    @AppStorage("teli.sky.names") private var names = true
-    @AppStorage("teli.sky.posters") private var posters = false
     /// Dragging or pinching: only names already showing are drawn until the map settles.
     @State private var moving = false
     /// Just settled: keep drawing a moment so new names fade in.
@@ -387,7 +385,6 @@ struct GalaxyView: View {
         let swiping = hop
         let targets = self.targets
         let still = !moving && flight == nil
-        let posters = names && self.posters
         _ = Thumbs.shared.version  // draw again as posters arrive
 
         return TimelineView(.animation(paused: flight == nil && settledAt == nil)) { tl in
@@ -396,7 +393,7 @@ struct GalaxyView: View {
             let hop: Hop? = flight.map { f in f.hop.map { Hop(a: $0.a, b: $0.b, k: f.progress(tl.date)) } } ?? swiping
             Canvas { ctx, sz in
                 Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, only: mine,
-                          highlight: lit, names: names, posters: posters, picked: picked, selected: selected,
+                          highlight: lit, picked: picked, selected: selected,
                           top: top, bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
@@ -708,7 +705,7 @@ struct GalaxyView: View {
     }
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
-                     watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?, names: Bool, posters: Bool,
+                     watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?,
                      picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
@@ -824,11 +821,6 @@ struct GalaxyView: View {
             let x = sx(sky.xs[s]), y = sy(sky.ys[s]), r = 9 + grow
             ctx.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white), lineWidth: 2)
         }
-        guard names else {
-            // No names to tap, so your own stars and watchlist rings are the targets.
-            targets.titles = (rated.map(\.i) + watch).map { (i: $0, dot: CGPoint(x: sx(sky.xs[$0]), y: sy(sky.ys[$0])), box: CGRect.zero) }
-            return
-        }
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches.
@@ -907,13 +899,12 @@ struct GalaxyView: View {
                     i += 1
                 }
             }
-            // With posters, each name has a small poster between it and its dot, so fewer fit.
+            // Each name has a small poster between it and its dot.
             let thumb = CGSize(width: 22, height: 33)
-            let pw: CGFloat = posters ? thumb.width + 6 : 0
-            let ph: CGFloat = posters ? thumb.height : 18
+            let pw = thumb.width + 6
             var placed = 0
             for i in picks where i != selected {
-                if placed >= (posters ? 18 : 30) { break }
+                if placed >= 18 { break }
                 if !still && was.titles[i] == nil { continue }
                 let t = Catalog.shared.titles[i]
                 let label = t.title.count > 26 ? String(t.title.prefix(25)) + "…" : t.title
@@ -921,30 +912,25 @@ struct GalaxyView: View {
                     .foregroundColor(mine.contains(i) ? .white : Color(hex: 0xD6D4F2)))
                 let ts = text.measure(in: CGSize(width: 400, height: 40))
                 let x = sx(sky.xs[i]) + 8, y = sy(sky.ys[i])
-                let rect = CGRect(x: x - 3, y: y - ph / 2, width: pw + ts.width + 6, height: ph)
+                let rect = CGRect(x: x - 3, y: y - thumb.height / 2, width: pw + ts.width + 6, height: thumb.height)
                 guard fits(rect), let k = appear(was.titles, i) else { continue }
                 nowTitles[i] = was.titles[i] ?? now
                 if titleAlpha * k > 0.4 { targets.titles.append((i: i, dot: CGPoint(x: x - 8, y: y), box: rect)) }
                 ctx.opacity = titleAlpha * k * (mine.contains(i) ? 1 : 0.85) * (faded(i) ? 0.5 : 1)
-                if posters {
-                    let slot = CGRect(x: x, y: y - thumb.height / 2, width: thumb.width, height: thumb.height)
-                    let shape = Path(roundedRect: slot, cornerRadius: 4)
-                    ctx.fill(shape, with: .color((sky.hood(at: i)?.color ?? .gray).opacity(0.33)))
-                    if let img = Thumbs.shared.image(for: t), img.size.width > 0, img.size.height > 0 {
-                        // Cover the slot: scale the poster to fill it, cropped from the middle.
-                        let scale = max(slot.width / img.size.width, slot.height / img.size.height)
-                        let drawn = CGSize(width: img.size.width * scale, height: img.size.height * scale)
-                        var inner = ctx
-                        inner.clip(to: shape)
-                        inner.draw(Image(uiImage: img), in: CGRect(x: slot.midX - drawn.width / 2, y: slot.midY - drawn.height / 2,
-                                                                  width: drawn.width, height: drawn.height))
-                    }
-                    ctx.stroke(shape, with: .color(.white.opacity(mine.contains(i) ? 0.85 : 0.22)), lineWidth: 1)
-                    ctx.draw(text, at: CGPoint(x: x + pw, y: y), anchor: .leading)
-                } else {
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(Color(hex: 0x04050E).opacity(0.7)))
-                    ctx.draw(text, at: CGPoint(x: x, y: y), anchor: .leading)
+                let slot = CGRect(x: x, y: y - thumb.height / 2, width: thumb.width, height: thumb.height)
+                let shape = Path(roundedRect: slot, cornerRadius: 4)
+                ctx.fill(shape, with: .color((sky.hood(at: i)?.color ?? .gray).opacity(0.33)))
+                if let img = Thumbs.shared.image(for: t), img.size.width > 0, img.size.height > 0 {
+                    // Cover the slot: scale the poster to fill it, cropped from the middle.
+                    let scale = max(slot.width / img.size.width, slot.height / img.size.height)
+                    let drawn = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+                    var inner = ctx
+                    inner.clip(to: shape)
+                    inner.draw(Image(uiImage: img), in: CGRect(x: slot.midX - drawn.width / 2, y: slot.midY - drawn.height / 2,
+                                                              width: drawn.width, height: drawn.height))
                 }
+                ctx.stroke(shape, with: .color(.white.opacity(mine.contains(i) ? 0.85 : 0.22)), lineWidth: 1)
+                ctx.draw(text, at: CGPoint(x: x + pw, y: y), anchor: .leading)
                 ctx.opacity = 1
                 placed += 1
             }
@@ -1468,7 +1454,6 @@ struct GalaxyView: View {
                         }
                         .padding(.horizontal, 20)
                     }
-                    mapSection
                     pillSection(.genres, rows: 2)
                     pillSection(.decades, rows: 1)
                     pillSection(.themes, rows: 2)
@@ -1698,23 +1683,6 @@ struct GalaxyView: View {
         tile(v.label, icon: icon, tint: Theme.verdict(v), on: verdicts.contains(v)) {
             if verdicts.contains(v) { verdicts.remove(v) } else { verdicts.insert(v) }
             Track.filter("Rating", v.rawValue, on: verdicts.contains(v))
-        }
-    }
-
-    /// How the map is drawn.
-    private var mapSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("Map")
-            tileRow {
-                tile("Names", icon: "textformat", hint: "Label the dots", on: names) { names.toggle(); Track.filter("Map", "Names", on: names) }
-                // Posters go with the names, so turning them on brings the names back.
-                tile("Posters", icon: "photo", hint: "Art by each name", on: posters && names) {
-                    posters = !(posters && names)
-                    names = true
-                    Track.filter("Map", "Posters", on: posters)
-                }
-            }
-            .padding(.horizontal, 20)
         }
     }
 

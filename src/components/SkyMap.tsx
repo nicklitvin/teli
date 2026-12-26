@@ -20,8 +20,7 @@ const NONE: string[] = [];
 const MAX_ZOOM = 140;
 const FULL = 100; // this far in, a tap on the zoom button goes back out
 const REACH = 16; // how far from a dot (in screen pixels) a tap still counts as on it
-const MAX_TITLES = 30; // title names on screen at once
-const MAX_POSTERS = 18; // names with a poster beside them take more room
+const MAX_TITLES = 18; // title names on screen at once, each with its poster
 const THUMB = { w: 22, h: 33 };
 
 /** Small posters for names on the map, loaded as they're first needed; `onLoad` redraws once each arrives. */
@@ -79,7 +78,6 @@ const FONT = '"Inter Variable", system-ui, sans-serif';
 
 /** A label's box on screen: x, y, width, height. */
 type Box = [number, number, number, number];
-const NO_BOX: Box = [0, 0, 0, 0];
 /** A title you can tap: its dot and its name's box. */
 interface Target { i: number; x: number; y: number; box: Box }
 
@@ -94,11 +92,10 @@ function pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
  * The whole library as a sky of dots, coloured by neighbourhood, with your rated titles as bright
  * stars joined into constellations and your watchlist as rings. Drag to pan, pinch or scroll to
  * zoom. Neighbourhood names show when zoomed out, titles when zoomed in, and only named things can
- * be tapped: a title's name (or its dot) picks it, a neighbourhood's name picks its genre. With `names`
- * off, your own stars and watchlist rings are what you can tap. `own` leaves
+ * be tapped: a title's name (or its dot) picks it, a neighbourhood's name picks its genre. `own` leaves
  * just the titles you've rated, or just the ones you've saved.
  */
-export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, own = null, onFull, names = true, posters = false, picked = NONE, pins = null, zoom }: {
+export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHood, fly, size, bottom = 0, own = null, onFull, picked = NONE, pins = null, zoom }: {
   /** The ratings drawn as stars (already narrowed by any rating filters). */
   ratings: Map<string, Rating>;
   /** Every title you've rated, by map index. */
@@ -116,9 +113,6 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   own?: 'watched' | 'saved' | null;
   /** Called when the map gets as close in as a tap on the zoom button goes, and when it leaves. */
   onFull?: (full: boolean) => void;
-  names?: boolean;
-  /** A small poster beside each title's name (so fewer names fit). */
-  posters?: boolean;
   /** A tap on a neighbourhood's name. */
   onHood?: (h: Hood) => void;
   /** The genres picked in the filters, whose names are outlined. */
@@ -161,8 +155,8 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
   );
 
   // Everything the draw call reads, kept in a ref so pointer handlers and animation see the latest.
-  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, own, seen, names, posters, picked, pins });
-  state.current = { byHood, rated, links, watched, highlight, selected, bottom, own, seen, names, posters, picked, pins };
+  const state = useRef({ byHood, rated, links, watched, highlight, selected, bottom, own, seen, picked, pins });
+  state.current = { byHood, rated, links, watched, highlight, selected, bottom, own, seen, picked, pins };
   // What the last frame drew a name for, in screen pixels: these are all a tap can land on.
   // Names on screen and when each appeared, so they keep their place as you move (instead of
   // reshuffling every frame) and new ones fade in. While you're dragging, pinching, scrolling or
@@ -183,7 +177,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const c = cam.current;
     if (!el || !c.w || !c.s) return;
     const ctx = el.getContext('2d')!;
-    const { byHood, rated, links, watched, highlight, selected, bottom, own, seen, names, posters, picked, pins } = state.current;
+    const { byHood, rated, links, watched, highlight, selected, bottom, own, seen, picked, pins } = state.current;
     const hit: typeof targets.current = { titles: [], hoods: [] };
     targets.current = hit;
     const now = performance.now();
@@ -335,12 +329,6 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       ctx.arc(sx(sky.x[selected]), sy(sky.y[selected]), 9 + grow, 0, Math.PI * 2);
       ctx.stroke();
     }
-    if (!names) {
-      labels.current = { titles: new Map(), hoods: new Map() };
-      // No names to tap, so your own stars and watchlist rings are the targets.
-      for (const i of [...rated.map((x) => x.i), ...watched]) hit.titles.push({ i, x: sx(sky.x[i]), y: sy(sky.y[i]), box: NO_BOX });
-      return;
-    }
 
     // Labels in screen space, skipping any that would overlap one already placed. Each sits on a
     // dark pill or halo so it reads over bright patches.
@@ -438,11 +426,10 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
       picks.sort((a, b) => a[1] - b[1]);
       let placed = 0;
       const ratedSet = new Set(rated.map((x) => x.i));
-      // With posters, each name has a small poster between it and its dot.
-      const pw = posters ? THUMB.w + 6 : 0;
-      const ph = posters ? THUMB.h : 16;
+      // Each name has a small poster between it and its dot.
+      const pw = THUMB.w + 6;
       for (const [i] of picks) {
-        if (placed >= (posters ? MAX_POSTERS : MAX_TITLES) || i === selected) continue;
+        if (placed >= MAX_TITLES || i === selected) continue;
         if (moving.current && !was.titles.has(i)) continue;
         const mine = ratedSet.has(i) || ringed.has(i);
         ctx.font = `${mine ? 650 : 550} 12px ${FONT}`;
@@ -450,33 +437,31 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         const w = ctx.measureText(text).width;
         const x = sx(sky.x[i]) + 8;
         const y = sy(sky.y[i]);
-        const box: Box = [x - 2, y - ph / 2, pw + w + 4, ph];
+        const box: Box = [x - 2, y - THUMB.h / 2, pw + w + 4, THUMB.h];
         if (!fits(...box)) continue;
         const k = appear(was.titles, next.titles, i) ?? 0;
         if (titleAlpha * k > 0.4) hit.titles.push({ i, x: x - 8, y, box });
         ctx.globalAlpha = titleAlpha * k * (mine ? 1 : 0.85) * (highlight && !highlight.has(i) ? 0.5 : 1);
-        if (posters) {
-          const top = y - THUMB.h / 2;
-          ctx.save();
-          pill(ctx, x, top, THUMB.w, THUMB.h, 4);
-          ctx.fillStyle = `${HOODS.find((h) => h.id === sky.c[i])?.color ?? '#8e8e93'}55`;
-          ctx.fill();
-          ctx.clip();
-          const img = thumb(i, redraw);
-          if (img) {
-            // Cover the slot: crop the poster to its 2:3 shape from the middle.
-            const r = THUMB.w / THUMB.h;
-            const iw = img.naturalWidth;
-            const ih = img.naturalHeight;
-            const [cw, ch] = iw / ih > r ? [ih * r, ih] : [iw, iw / r];
-            ctx.drawImage(img, (iw - cw) / 2, (ih - ch) / 2, cw, ch, x, top, THUMB.w, THUMB.h);
-          }
-          ctx.restore();
-          pill(ctx, x, top, THUMB.w, THUMB.h, 4);
-          ctx.strokeStyle = mine ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.22)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
+        const top = y - THUMB.h / 2;
+        ctx.save();
+        pill(ctx, x, top, THUMB.w, THUMB.h, 4);
+        ctx.fillStyle = `${HOODS.find((h) => h.id === sky.c[i])?.color ?? '#8e8e93'}55`;
+        ctx.fill();
+        ctx.clip();
+        const img = thumb(i, redraw);
+        if (img) {
+          // Cover the slot: crop the poster to its 2:3 shape from the middle.
+          const r = THUMB.w / THUMB.h;
+          const iw = img.naturalWidth;
+          const ih = img.naturalHeight;
+          const [cw, ch] = iw / ih > r ? [ih * r, ih] : [iw, iw / r];
+          ctx.drawImage(img, (iw - cw) / 2, (ih - ch) / 2, cw, ch, x, top, THUMB.w, THUMB.h);
         }
+        ctx.restore();
+        pill(ctx, x, top, THUMB.w, THUMB.h, 4);
+        ctx.strokeStyle = mine ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
         ctx.strokeStyle = 'rgba(4, 5, 14, 0.92)';
         ctx.lineWidth = 4;
         ctx.strokeText(text, x + pw, y);

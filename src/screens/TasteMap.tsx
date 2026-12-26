@@ -13,7 +13,7 @@ import { track, trackFilter } from '../lib/track';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
-import { BookmarkIcon, CheckIcon, ClockIcon, EyeSlashIcon, FilmIcon, FilterIcon, GearIcon, GridIcon, HourglassIcon, ImageIcon, LetterIcon, PlusIcon, SparklesIcon, StarIcon, TrophyIcon, TvIcon, XIcon } from '../components/Icons';
+import { BookmarkIcon, CheckIcon, ClockIcon, EyeSlashIcon, FilmIcon, FilterIcon, GearIcon, GridIcon, HourglassIcon, PlusIcon, SparklesIcon, StarIcon, TrophyIcon, TvIcon, XIcon } from '../components/Icons';
 import { Poster, VerdictBadge } from '../components/Poster';
 import { ReviewFilterGroups } from '../components/ReviewFilters';
 import { SkyMap, ZoomControl, type FlyTo, type Zoomer } from '../components/SkyMap';
@@ -48,24 +48,6 @@ const themeName = (k: string) => k[0].toUpperCase() + k.slice(1).replace(/-/g, '
 
 /** Deals a list out over `n` rows, so its first entries all start on the left. */
 const rows = (xs: string[], n: number) => Array.from({ length: n }, (_, r) => xs.filter((_, i) => i % n === r));
-
-/** How you like the map drawn, remembered on this device. */
-function usePref<T extends string>(key: string, initial: T, ok: readonly T[]) {
-  const [v, setV] = useState<T>(() => {
-    try {
-      const s = localStorage.getItem(key) as T | null;
-      return s && ok.includes(s) ? s : initial;
-    } catch {
-      return initial;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, v);
-    } catch { /* private mode: just this visit */ }
-  }, [key, v]);
-  return [v, setV] as const;
-}
 
 /** How many pixels of the bottom of the page the on-screen keyboard covers. */
 function useKeyboard(active: boolean) {
@@ -115,7 +97,7 @@ function matches(p: Picks, t: Title) {
  * ratings lit up as constellations. Your picks sit in a row of cards at the bottom; swipe them and
  * the map flies from one to the next. Under them, one row: search (whose results take the picks'
  * place), filters and zoom. The filters narrow the cards and light up what matches on the map; they
- * also choose between For you, Discover, Watched and Saved, and how the map is drawn.
+ * also choose between For you, Discover, Watched and Saved.
  * Only titles and genres whose names are showing can be tapped; a genre is picked in the filters.
  */
 export function TasteMap({ active, onSettings }: { active: boolean; onSettings: () => void }) {
@@ -144,8 +126,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   const ads = useAds();
   const [adding, setAdding] = useState(false);
   const keyboard = useKeyboard(active);
-  const [names, setNames] = usePref<'on' | 'off'>('teli:sky-names', 'on', ['on', 'off']);
-  const [posters, setPosters] = usePref<'on' | 'off'>('teli:sky-posters', 'off', ['on', 'off']);
   const goTo = (f: Omit<FlyTo, 'key'> | null) => f && setFly({ ...f, key: Date.now() });
   const goToTitle = (i: number) => goTo({ x: sky.x[i], y: sky.y[i], w: 0.03, h: 0.03 });
 
@@ -370,7 +350,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
         }}>
         <SkyMap ratings={shownRatings} seen={seen} watch={watch} highlight={highlight} size={sky.n}
           selected={focus ?? hit} pins={pins.length ? pins.slice(0, MAX_RESULTS) : null} fly={fly} bottom={cover}
-          own={own} onFull={setZoomedIn} names={names === 'on'} posters={posters === 'on'} picked={picks.genres}
+          own={own} onFull={setZoomedIn} picked={picks.genres}
           onHood={pickGenre} zoom={zoomer}
           onPick={(i) => {
             // A title in the row comes up there; anything else gets its own card.
@@ -456,20 +436,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                   {TYPES.map(({ value, label, Icon }) => (
                     <Tile key={label} radio icon={<Icon size={20} />} label={label} on={type === value} onClick={() => { setType(value); setFocus(null); trackFilter('Type', label); }} />
                   ))}
-                </div>
-              </section>
-              <section aria-label="Map">
-                <h3>Map</h3>
-                <div className="tiles">
-                  <Tile icon={<LetterIcon size={20} />} label="Names" hint="Label the dots" on={names === 'on'}
-                    onClick={() => { setNames(names === 'on' ? 'off' : 'on'); trackFilter('Map', 'Names', names !== 'on'); }} />
-                  {/* Posters go with the names, so turning them on brings the names back. */}
-                  <Tile icon={<ImageIcon size={20} />} label="Posters" hint="Art by each name" on={posters === 'on' && names === 'on'}
-                    onClick={() => {
-                      setPosters(posters === 'on' && names === 'on' ? 'off' : 'on');
-                      setNames('on');
-                      trackFilter('Map', 'Posters', !(posters === 'on' && names === 'on'));
-                    }} />
                 </div>
               </section>
               {DIMS.map(({ value, label }) => {

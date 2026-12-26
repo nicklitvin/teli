@@ -92,7 +92,3 @@ export const HourglassIcon = (p: P) => <Svg {...p}><path d="M6 3.5h12M6 20.5h12M
 export const TrophyIcon = (p: P) => (
   <Svg {...p}><path d="M7.5 4h9v5.5a4.5 4.5 0 01-9 0zM7.5 6H4c0 3 1.3 4.8 3.9 5M16.5 6H20c0 3-1.3 4.8-3.9 5M12 14v3.5M8.5 20.5h7" /></Svg>
 );
-export const LetterIcon = (p: P) => <Svg {...p}><path d="M5 7.5V5h14v2.5M12 5v14M9 19h6" /></Svg>;
-export const ImageIcon = (p: P) => (
-  <Svg {...p}><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><circle cx="9" cy="9.5" r="1.6" /><path d="M4 17l4.5-4 3.5 3 3.5-3.5 5 4.5" /></Svg>
-);
