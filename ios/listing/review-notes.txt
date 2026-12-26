@@ -6,4 +6,4 @@ Teli is a personal logbook. It does not stream, play, sell or link to movies or 
 
 In-app purchase: Settings (the gear) > Remove ads, or the Remove ads button on an ad between the cards. It is a one-time, non-consumable purchase (com.nicklitvin.teli.noads). Restore purchase is in Settings, under it.
 
- Poster images load from Wikimedia and TVmaze, credited with a link on each title's page.
+Poster images load from Wikimedia and TVmaze, credited with a link on each title's page.
