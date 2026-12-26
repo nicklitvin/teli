@@ -11,6 +11,8 @@ struct SettingsView: View {
     @State private var confirmReset = false
     @State private var note: String?
     @State private var exportURL: URL?
+    @State private var noAds = NoAds.shared
+    @State private var showEarlier = false
 
     var body: some View {
         ScrollView {
@@ -41,6 +43,7 @@ struct SettingsView: View {
                     }
                     if let exportURL {
                         ShareLink(item: exportURL) { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
+                            .simultaneousGesture(TapGesture().onEnded { Track.log("backup_export") })
                     } else {
                         Button { prepareExport() } label: { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
                     }
@@ -59,12 +62,33 @@ struct SettingsView: View {
                 Label(note, systemImage: "checkmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.verdict(.good)).padding(.horizontal, 4)
             }
 
+            label("Ads")
+            group {
+                VStack(spacing: 0) {
+                    if noAds.owned {
+                        row("checkmark.circle", "Ads removed", "Thank you for supporting Teli")
+                    } else {
+                        Button { noAds.ask(from: "settings") } label: {
+                            row("nosign", "Remove ads", noAds.product.map { "\($0.displayPrice), one time" } ?? "One-time purchase", chevron: true)
+                        }
+                        Divider().overlay(Theme.border)
+                        Button { Task { router.notify(await noAds.restore()) } } label: {
+                            row("arrow.clockwise", "Restore purchase", "If you’ve already removed ads")
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
             label("About")
             group {
                 VStack(alignment: .leading, spacing: 0) {
                     row("sparkles", "Teli \(Version.current)", "Updated \(Version.date(Version.notes[0].date))")
                     Divider().overlay(Theme.border)
-                    Button { router.guide = true } label: { row("questionmark.circle", "How Teli works", "The one-page guide", chevron: true) }
+                    Button {
+                        router.guide = true
+                        Track.log("guide_open", ["from": "settings"])
+                    } label: { row("questionmark.circle", "How Teli works", "The one-page guide", chevron: true) }
                         .buttonStyle(.plain)
                     Divider().overlay(Theme.border)
                     PatchNote(note: Version.notes[0], latest: true)
@@ -92,6 +116,7 @@ struct SettingsView: View {
             Button("Import") {
                 if let p = pendingImport {
                     store.replace(with: p.data)
+                    Track.log("backup_import")
                     note = "Imported \(p.data.reviews.count) ratings and \(p.data.watchlist.count) watchlist titles."
                 }
                 pendingImport = nil
@@ -105,6 +130,7 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) {}
             Button("Erase all", role: .destructive) {
                 store.reset()
+                Track.log("reset_everything")
                 note = "Everything was erased."
             }
         } message: {
@@ -114,7 +140,7 @@ struct SettingsView: View {
 
     /// Every release before this one, folded away until you ask.
     private var earlier: some View {
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: $showEarlier) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Version.notes.dropFirst()) { n in PatchNote(note: n, latest: false) }
             }
@@ -123,6 +149,7 @@ struct SettingsView: View {
             Text("Earlier updates").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
         }
         .padding(14)
+        .onChange(of: showEarlier) { _, open in if open { Track.log("earlier_updates_open") } }
     }
 
     private var resetSummary: String {
@@ -211,7 +238,10 @@ struct HiddenTitlesView: View {
                             Text(t.metaLine).font(.system(size: 12)).foregroundStyle(Theme.text2)
                         }
                         Spacer()
-                        Button("Show again") { store.toggleDismissed(id) }.font(.system(size: 13, weight: .semibold))
+                        Button("Show again") {
+                            store.toggleDismissed(id)
+                            Track.log("hide", ["on": false, "from": "settings"])
+                        }.font(.system(size: 13, weight: .semibold))
                     }
                 }
             }
@@ -219,5 +249,6 @@ struct HiddenTitlesView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
         .navigationTitle("Not interested")
+        .onAppear { Track.log("hidden_titles_open") }
     }
 }

@@ -1,7 +1,8 @@
-import { useImperativeHandle, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode, type Ref, useState } from 'react';
 import { ORDER } from '../lib/catalog';
 import type { Rec } from '../lib/recommend';
 import { cardAt, isAd, slotOf } from '../lib/ads';
+import { count } from '../lib/track';
 import { AdCard } from './AdCard';
 import { SearchIcon, XIcon } from './Icons';
 
@@ -50,6 +51,7 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
   const [mid, setMid] = useState(0);
   const slot = (k: number) => (ads ? slotOf(k) : k);
   const slots = slot(items.length);
+  useEffect(() => { if (ads && isAd(mid)) count('ads_seen'); }, [ads, mid]);
   const input = useRef<HTMLInputElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   /** Where the row was last put or seen, in cards, so only real movement moves the map. */
@@ -140,6 +142,7 @@ export function SkyDock({ ref, active, covered, query, onQuery, placeholder, ite
     onScrub(ids[a], ids[Math.min(ids.length - 1, a + 1)], p - a);
     const k = Math.round(p);
     if (k !== at) {
+      count('cards_swiped');
       setAt(k);
       left.current.set(dealKey, k);
       landed.current = ids[k];

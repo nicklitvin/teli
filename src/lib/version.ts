@@ -1,6 +1,14 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.19.0',
+    date: '2026-12-25',
+    items: [
+      'Remove ads for good with a one-time purchase: tap Remove ads on any ad, or find it in Settings (iPhone)',
+      'Teli counts which buttons and filters get used, anonymously, to decide what to improve. Never what you search for, write, or which titles you rate',
+    ],
+  },
+  {
     version: '1.18.0',
     date: '2026-12-25',
     items: [

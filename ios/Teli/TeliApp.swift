@@ -50,11 +50,16 @@ final class Router {
 struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var phase
+    @State private var noAds = NoAds.shared
+    @AppStorage("teli.sky.names") private var names = true
+    @AppStorage("teli.sky.posters") private var posters = false
     /// You've seen the guide.
     @AppStorage("teli.guided") private var guided = false
 
     var body: some View {
         @Bindable var router = router
+        @Bindable var noAds = noAds
         GalaxyView()
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $router.rating) { item in
@@ -74,7 +79,33 @@ struct RootView: View {
         }
         .onAppear {
             // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
-            if !guided && store.data == AppData() { router.guide = true }
+            if !guided && store.data == AppData() {
+                router.guide = true
+                Track.log("guide_open", ["from": "first visit"])
+            }
+        }
+        .task { await noAds.start() }
+        .onChange(of: phase, initial: true) { _, now in
+            // How things stand each visit, so settings nobody changes show up too.
+            if now == .active {
+                Track.open(["names": names, "posters": posters, "ads_removed": noAds.owned, "rated": store.ratedCount,
+                            "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
+            } else if now == .background {
+                Track.close()
+            }
+        }
+        .alert("Remove ads?", isPresented: $noAds.asking) {
+            if noAds.product != nil {
+                Button("Remove ads") { Task { if let said = await noAds.buy() { router.notify(said) } } }
+            }
+            Button("Restore purchase") { Task { router.notify(await noAds.restore()) } }
+            Button("Not now", role: .cancel) { Track.log("remove_ads_result", ["value": "not now"]) }
+        } message: {
+            if let product = noAds.product {
+                Text("Get Teli without ads for \(product.displayPrice). You pay once and it’s yours for good.")
+            } else {
+                Text("The App Store can’t be reached right now. Try again in a bit.")
+            }
         }
         .overlay(alignment: .top) {
             if let toast = router.toast {

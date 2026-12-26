@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Verdict } from '../types';
 import { VERDICTS, VERDICT_LABEL, type ReviewFilter } from '../lib/rating';
+import { trackFilter } from '../lib/track';
 import { MehIcon, PauseIcon, RefreshIcon, ThumbIcon } from './Icons';
 import { Tile } from './ui';
 
@@ -20,9 +21,10 @@ export function ReviewFilterGroups({ value, onChange }: { value: ReviewFilter; o
       <div className="tiles rating">
         {VERDICTS.map((v) => (
           <Tile key={v} icon={ICON[v]} color={COLOR[v]} label={VERDICT_LABEL[v]} on={value.verdicts.includes(v)}
-            onClick={() => onChange({ ...value, verdicts: toggle(value.verdicts, v) })} />
+            onClick={() => { onChange({ ...value, verdicts: toggle(value.verdicts, v) }); trackFilter('Rating', v, !value.verdicts.includes(v)); }} />
         ))}
-        <Tile icon={<RefreshIcon size={20} />} label="Would rewatch" on={value.again} onClick={() => onChange({ ...value, again: !value.again })} />
+        <Tile icon={<RefreshIcon size={20} />} label="Would rewatch" on={value.again}
+          onClick={() => { onChange({ ...value, again: !value.again }); trackFilter('Rating', 'Would rewatch', !value.again); }} />
       </div>
     </section>
   );

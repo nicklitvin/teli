@@ -113,11 +113,11 @@ export function Cards({ children }: { children: ReactNode }) {
   return <div className="cards">{children}</div>;
 }
 
-export function PosterCard({ t, size = 'md', caption }: { t: Title; size?: 'md' | 'lg'; caption?: ReactNode }) {
+export function PosterCard({ t, size = 'md', caption, onOpen }: { t: Title; size?: 'md' | 'lg'; caption?: ReactNode; onOpen?: () => void }) {
   const { ratings } = useStore();
   const nav = useNav();
   return (
-    <button className={`card card-${size}`} onClick={() => nav.openDetail(t.id)}>
+    <button className={`card card-${size}`} onClick={() => { nav.openDetail(t.id); onOpen?.(); }}>
       <Poster t={t} size={size} rating={ratings.get(t.id)} />
       <span className="card-title">{t.title}</span>
       <span className="card-sub">{caption ?? `${t.year} · ${t.type === 'movie' ? 'Movie' : 'TV'}`}</span>

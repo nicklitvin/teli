@@ -51,7 +51,10 @@ struct DetailView: View {
                         }
                         .padding(14)
                         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
-                        Button(role: .destructive) { store.unrate(id) } label: {
+                        Button(role: .destructive) {
+                            store.unrate(id)
+                            Track.log("rating_removed")
+                        } label: {
                             Label("Remove rating", systemImage: "trash").frame(maxWidth: .infinity).frame(height: 44)
                         }
                         .buttonStyle(.bordered)
@@ -62,7 +65,10 @@ struct DetailView: View {
                                     .frame(maxWidth: .infinity).frame(height: 48)
                                     .background(Capsule().fill(Theme.glow)).foregroundStyle(Theme.onGlow)
                             }
-                            Button { store.toggleWatchlist(id) } label: {
+                            Button {
+                                store.toggleWatchlist(id)
+                                Track.log("save", ["on": store.isSaved(id), "from": "details"])
+                            } label: {
                                 Label(store.isSaved(id) ? "Saved" : "Watchlist", systemImage: store.isSaved(id) ? "bookmark.fill" : "bookmark")
                                     .font(.system(size: 15, weight: .semibold))
                                     .frame(maxWidth: .infinity).frame(height: 48)
@@ -73,6 +79,7 @@ struct DetailView: View {
                         Button {
                             let hiding = !store.isDismissed(id)
                             store.toggleDismissed(id)
+                            Track.log("hide", ["on": hiding, "from": "details"])
                             if hiding {
                                 router.notify("Hid \(t.title)")
                                 dismiss()
@@ -145,6 +152,7 @@ struct DetailView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { Track.log("title_open", ["from": "details"]) })
                     }
                 }
             }

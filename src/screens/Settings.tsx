@@ -3,6 +3,7 @@ import type { Rating } from '../types';
 import { BY_ID } from '../lib/catalog';
 import { VERDICTS, VERDICT_LABEL, countVerdicts, verdictSummary } from '../lib/rating';
 import { emptyData, parseBackup, pendingIds, ratedCount, useStore, type Data } from '../lib/store';
+import { track } from '../lib/track';
 import { NOTES, VERSION } from '../lib/version';
 import { useNav } from '../nav';
 import {
@@ -38,7 +39,7 @@ export function Settings({ active, onBack }: { active: boolean; onBack: () => vo
         <h2>Settings</h2>
       </div>
       <Stats rated={rated} />
-      <Options onHidden={() => setHiddenPage(true)} />
+      <Options onHidden={() => { setHiddenPage(true); track('hidden_titles_open'); }} />
     </Screen>
   );
 }
@@ -153,7 +154,7 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
         <Cards>
           {hidden.map((t) => (
             <TitleRow key={t.id} t={t}
-              actions={<button className="secondary-btn small glass" onClick={() => toggleDismissed(t.id)}>Show again</button>} />
+              actions={<button className="secondary-btn small glass" onClick={() => { toggleDismissed(t.id); track('hide', { on: false, from: 'settings' }); }}>Show again</button>} />
           ))}
         </Cards>
       ) : (
@@ -182,6 +183,7 @@ function Options({ onHidden }: { onHidden: () => void }) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     setNote({ text: `Saved ${a.download}` });
+    track('backup_export');
   };
 
   const pickFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -202,9 +204,11 @@ function Options({ onHidden }: { onHidden: () => void }) {
     if (!pending) return;
     if (pending.kind === 'import') {
       replace(pending.data);
+      track('backup_import');
       setNote({ text: `Imported ${plural(ratedCount(pending.data), 'rating')} and ${plural(pending.data.watchlist.length, 'watchlist title')}.` });
     } else {
       replace(emptyData());
+      track('reset_everything');
       setNote({ text: 'Everything was erased.' });
     }
     setPending(null);
@@ -276,13 +280,13 @@ function About() {
         <SparklesIcon size={18} />
         <span><strong>Teli {VERSION}</strong><small>Updated {day(NOTES[0].date, true)}</small></span>
       </div>
-      <button className="setting" onClick={nav.openGuide}>
+      <button className="setting" onClick={() => { nav.openGuide(); track('guide_open', { from: 'settings' }); }}>
         <HelpIcon size={18} />
         <span><strong>How Teli works</strong><small>The one-page guide</small></span>
         <ChevronRight size={16} className="setting-go" />
       </button>
       <Patch title="What’s new" aside={VERSION} items={NOTES[0].items} open />
-      <details className="patch">
+      <details className="patch" onToggle={(e) => { if (e.target === e.currentTarget && e.currentTarget.open) track('earlier_updates_open'); }}>
         <summary><strong>Earlier updates</strong><small /><ChevronRight size={15} className="patch-caret" /></summary>
         <div className="patches">
           {NOTES.slice(1).map((n) => <Patch key={n.version} title={n.version} aside={day(n.date)} items={n.items} />)}

@@ -165,6 +165,7 @@ struct GalaxyView: View {
     private let sky = SkyData.shared
     private let catalog = Catalog.shared
     private let ads = Ads.shared
+    @State private var noAds = NoAds.shared
 
     struct Camera: Equatable { var x = 0.5, y = 0.5, s = 0.0, fit = 0.0 }
     /// Travelling between two titles, `k` of the way: drawn as a trail.
@@ -201,6 +202,7 @@ struct GalaxyView: View {
                 .sheet(isPresented: $adding) {
                     AddTitleView(initial: query, type: type) { id, added in
                         adding = false
+                        Track.log("add_title", ["added": added])
                         if added {
                             router.notify("Added to Teli")
                             refill()
@@ -223,7 +225,20 @@ struct GalaxyView: View {
                 kept = back ? browsed : []
                 startOver(from: back ? browsedTo : 0)
             }
-            .onAppear { ads.start() }
+            .onAppear { if !noAds.owned { ads.start() } }
+            .onChange(of: noAds.owned) { _, owned in
+                if owned { dropAds() } else { ads.start(); bringInAds() }
+            }
+            .task(id: typed) {
+                // A search counts once you pause: how many titles it found, not what you typed.
+                guard !typed.isEmpty else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                Track.log("search", ["results": cards.count, "within": source.rawValue, "filters_on": narrowing])
+            }
+            .onChange(of: showFilters) { _, open in
+                Track.log(open ? "filters_open" : "filters_close", ["filters_on": filterCount])
+            }
             .onChange(of: ads.isReady) { bringInAds() }
             .onChange(of: store.data.watchlist) { refill() }
             .onChange(of: store.data.dismissed) { deal(); refill() }
@@ -284,6 +299,7 @@ struct GalaxyView: View {
         Button {
             searchFocused = false
             router.path.append(Router.Page.settings)
+            Track.log("settings_open")
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 17, weight: .semibold))
@@ -392,7 +408,11 @@ struct GalaxyView: View {
                     cam.x = clamp01(cam.x - d.width / cam.s)
                     cam.y = clamp01(cam.y - d.height / cam.s)
                 }
-                .onEnded { _ in dragLast = .zero; settle() }
+                .onEnded { _ in
+                    dragLast = .zero
+                    settle()
+                    Track.count(.map_drags)
+                }
                 .simultaneously(with: MagnifyGesture()
                     .onChanged { v in
                         takeoff?.cancel()
@@ -404,7 +424,11 @@ struct GalaxyView: View {
                         let anchor = CGPoint(x: v.startAnchor.x * size.width, y: v.startAnchor.y * size.height)
                         zoom(at: anchor, by: f, size: size)
                     }
-                    .onEnded { _ in pinchLast = 1; settle() })
+                    .onEnded { _ in
+                        pinchLast = 1
+                        settle()
+                        Track.count(.map_pinches)
+                    })
         )
         .simultaneousGesture(SpatialTapGesture().onEnded { v in tap(v.location) })
         .accessibilityLabel("Map of every title, with your ratings as constellations")
@@ -491,6 +515,7 @@ struct GalaxyView: View {
                     } else {
                         zoomDrag = nil
                         settle()
+                        Track.log("zoom", ["how": "slide"])
                     }
                 }
         )
@@ -511,7 +536,9 @@ struct GalaxyView: View {
         let now = Date()
         let twice = now.timeIntervalSince(zoomTapped) < 0.3
         zoomTapped = now
-        if twice || cam.s >= cam.fit * 100 { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
+        let out = twice || cam.s >= cam.fit * 100
+        Track.log("zoom", ["how": twice ? "double tap" : out ? "tap out" : "tap in"])
+        if out { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
     }
 
     /// The first layout can come with no size yet; fit the map once it has one, or it stays blank.
@@ -595,6 +622,7 @@ struct GalaxyView: View {
             if score < best { best = score; pick = t.i }
         }
         if let pick {
+            Track.log("map_tap", ["in_row": places.contains(pick)])
             // A title in the row comes up there; anything else gets its own card.
             if let k = places.firstIndex(of: pick) { return go(to: k) }
             return focus = pick
@@ -606,7 +634,9 @@ struct GalaxyView: View {
     /// Picks just that genre in the filters, or drops it if it's already the one.
     private func pickGenre(_ g: String) {
         let only: Set<String> = [g]
-        picks[.genres] = picks[.genres] == only ? Set<String>() : only
+        let on = picks[.genres] != only
+        picks[.genres] = on ? only : Set<String>()
+        Track.filter("Genres", g, on: on, from: "map")
         query = ""
         focus = nil
     }
@@ -616,6 +646,7 @@ struct GalaxyView: View {
         var set = picks[d] ?? []
         if set.contains(k) { set.remove(k) } else { set.insert(k) }
         picks[d] = set
+        Track.filter(d.rawValue, k, on: set.contains(k))
     }
 
     private func clearFilters() {
@@ -1052,7 +1083,7 @@ struct GalaxyView: View {
     /// A different set of cards: puts one in the middle and, once typing pauses, flies to it.
     private func startOver(from k: Int, after wait: Int = 260) {
         setCards()
-        withAds = ads.isReady && typed.isEmpty
+        withAds = ads.isReady && !noAds.owned && typed.isEmpty
         deckKey += 1
         focus = nil
         center(k, after: wait)
@@ -1063,7 +1094,7 @@ struct GalaxyView: View {
 
     /// The first ads loaded: puts them in the row, once it's still, without moving you off your card.
     private func bringInAds() {
-        guard ads.isReady, !withAds, typed.isEmpty else { return }
+        guard ads.isReady, !noAds.owned, !withAds, typed.isEmpty else { return }
         guard !moving else {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(500))
@@ -1072,6 +1103,15 @@ struct GalaxyView: View {
             return
         }
         withAds = true
+        slotAt = slot(at)
+        deckKey += 1
+        deckID = slotAt
+    }
+
+    /// You've removed ads: takes them out of the row, leaving you on your card.
+    private func dropAds() {
+        guard withAds else { return }
+        withAds = false
         slotAt = slot(at)
         deckKey += 1
         deckID = slotAt
@@ -1147,7 +1187,10 @@ struct GalaxyView: View {
         guard !cards.isEmpty, focus == nil, Date() > steppingUntil else { return }
         let inRow = min(Double(slot(cards.count)), max(0, s))
         let here = Int(inRow.rounded())
-        if here != slotAt { slotAt = here }
+        if here != slotAt {
+            slotAt = here
+            if withAds && Ads.isAd(here) { Track.count(.ads_seen) }
+        }
         // Ads and the last slot aren't titles: the view waits at the one before.
         let p = min(Double(cards.count - 1), withAds ? Ads.card(at: inRow) : inRow)
         guard abs(p - deckAt) > 0.004 else { return }
@@ -1156,6 +1199,7 @@ struct GalaxyView: View {
         let k = Int(p)
         let middle = Int(p.rounded())
         if middle != at {
+            Track.count(.cards_swiped)
             at = middle
             landed = place(middle)
             reached()
@@ -1246,11 +1290,29 @@ struct GalaxyView: View {
                 AdCard(ad: ad)
                     .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
                     .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border).allowsHitTesting(false))
+                    .overlay(alignment: .topLeading) { removeAds }
                     .onAppear { ads.shown(n) }
             }
         } else if let k = card(in: s) {
             titleCard(cards[k])
         }
+    }
+
+    /// Beside the ad's "Ad" label, over nothing of Google's: a tap here isn't a tap on the ad.
+    private var removeAds: some View {
+        Button { noAds.ask(from: "ad") } label: {
+            HStack(spacing: 4) {
+                Text("Remove ads")
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.85))
+            .padding(.horizontal, 8).frame(height: 18)
+            .background(Capsule().fill(Color.white.opacity(0.14)))
+            .frame(height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 170).padding(.top, 4)
     }
 
     private func card(in s: Int) -> Int? {
@@ -1271,11 +1333,20 @@ struct GalaxyView: View {
     /// After the last card: add what you searched for, clear the filters, or deal again.
     @ViewBuilder private var endCard: some View {
         if !typed.isEmpty {
-            endButton("\(cards.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", icon: "plus") { adding = true }
+            endButton("\(cards.isEmpty ? "No matches." : "Can’t find it?") Add “\(typed)”", icon: "plus") {
+                adding = true
+                Track.log("add_title_open")
+            }
         } else if cards.isEmpty && narrowing > 0 {
-            endButton("Nothing matches. Clear filters", icon: "xmark") { clearFilters() }
+            endButton("Nothing matches. Clear filters", icon: "xmark") {
+                clearFilters()
+                Track.log("filters_reset", ["from": "last card"])
+            }
         } else if source.own {
-            endButton("\(cards.isEmpty ? "Nothing \(source.rawValue.lowercased()) yet." : "That’s everything.") Back to For you", icon: "sparkles") { select(.forYou) }
+            endButton("\(cards.isEmpty ? "Nothing \(source.rawValue.lowercased()) yet." : "That’s everything.") Back to For you", icon: "sparkles") {
+                select(.forYou)
+                Track.filter("Show me", Source.forYou.rawValue, from: "last card")
+            }
         } else {
             Text("That’s all for now. Rate a few more to get new picks.")
                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text2)
@@ -1378,9 +1449,9 @@ struct GalaxyView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         heading("Type")
                         tileRow {
-                            tile("All", icon: "square.grid.2x2", on: type == nil) { type = nil }
-                            tile("Movies", icon: "film", on: type == .movie) { type = .movie }
-                            tile("Shows", icon: "tv", on: type == .tv) { type = .tv }
+                            tile("All", icon: "square.grid.2x2", on: type == nil) { type = nil; Track.filter("Type", "All") }
+                            tile("Movies", icon: "film", on: type == .movie) { type = .movie; Track.filter("Type", "Movies") }
+                            tile("Shows", icon: "tv", on: type == .tv) { type = .tv; Track.filter("Type", "Shows") }
                         }
                         .padding(.horizontal, 20)
                     }
@@ -1404,7 +1475,10 @@ struct GalaxyView: View {
             Text("Filters").font(.system(size: 28, weight: .bold))
             Spacer()
             if filtered {
-                Button("Reset") { withAnimation(.snappy) { clearFilters(); sort = .new; select(.forYou) } }
+                Button("Reset") {
+                    withAnimation(.snappy) { clearFilters(); sort = .new; select(.forYou) }
+                    Track.log("filters_reset", ["from": "filters"])
+                }
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.text2)
             }
@@ -1572,7 +1646,7 @@ struct GalaxyView: View {
     private func sourceRow(_ pair: [Source]) -> some View {
         tileRow {
             ForEach(pair) { s in
-                tile(s.rawValue, icon: s.icon, hint: s.hint, on: source == s) { select(s) }
+                tile(s.rawValue, icon: s.icon, hint: s.hint, on: source == s) { select(s); Track.filter("Show me", s.rawValue) }
             }
         }
     }
@@ -1582,7 +1656,7 @@ struct GalaxyView: View {
             heading("Sort")
             tileRow {
                 ForEach(watchedOnly ? Sort.allCases : [Sort.new, Sort.old], id: \.self) { s in
-                    tile(s.rawValue, icon: s.icon, on: sort == s) { sort = s }
+                    tile(s.rawValue, icon: s.icon, on: sort == s) { sort = s; Track.filter("Sort", s.rawValue) }
                 }
             }
             .padding(.horizontal, 20)
@@ -1600,7 +1674,7 @@ struct GalaxyView: View {
                 }
                 tileRow {
                     verdictTile(.dnf, icon: "pause.circle")
-                    tile("Would rewatch", icon: "arrow.clockwise", on: again) { again.toggle() }
+                    tile("Would rewatch", icon: "arrow.clockwise", on: again) { again.toggle(); Track.filter("Rating", "Would rewatch", on: again) }
                 }
             }
             .padding(.horizontal, 20)
@@ -1610,6 +1684,7 @@ struct GalaxyView: View {
     private func verdictTile(_ v: Verdict, icon: String) -> some View {
         tile(v.label, icon: icon, tint: Theme.verdict(v), on: verdicts.contains(v)) {
             if verdicts.contains(v) { verdicts.remove(v) } else { verdicts.insert(v) }
+            Track.filter("Rating", v.rawValue, on: verdicts.contains(v))
         }
     }
 
@@ -1618,11 +1693,12 @@ struct GalaxyView: View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Map")
             tileRow {
-                tile("Names", icon: "textformat", hint: "Label the dots", on: names) { names.toggle() }
+                tile("Names", icon: "textformat", hint: "Label the dots", on: names) { names.toggle(); Track.filter("Map", "Names", on: names) }
                 // Posters go with the names, so turning them on brings the names back.
                 tile("Posters", icon: "photo", hint: "Art by each name", on: posters && names) {
                     posters = !(posters && names)
                     names = true
+                    Track.filter("Map", "Posters", on: posters)
                 }
             }
             .padding(.horizontal, 20)
@@ -1672,7 +1748,10 @@ struct GalaxyView: View {
         .background(RoundedRectangle(cornerRadius: 18).fill(.regularMaterial))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.border))
         .contentShape(RoundedRectangle(cornerRadius: 18))
-        .onTapGesture { router.open(t.id) }
+        .onTapGesture {
+            router.open(t.id)
+            Track.log("title_open", ["from": onClose != nil ? "map" : typed.isEmpty ? source.rawValue : "Search"])
+        }
         .overlay(alignment: .topTrailing) {
             if let onClose {
                 Button(action: onClose) {
@@ -1715,11 +1794,15 @@ struct GalaxyView: View {
             }
             Button {
                 store.toggleWatchlist(t.id)
+                Track.log("save", ["on": store.isSaved(t.id), "from": "card"])
             } label: {
                 cardIcon(saved ? "bookmark.fill" : "bookmark", on: saved)
             }
             .accessibilityLabel(saved ? "Remove from watchlist" : "Save to watchlist")
-            Button { store.toggleDismissed(t.id) } label: { cardIcon("eye.slash", on: hidden) }
+            Button {
+                store.toggleDismissed(t.id)
+                Track.log("hide", ["on": store.isDismissed(t.id), "from": "card"])
+            } label: { cardIcon("eye.slash", on: hidden) }
                 .accessibilityLabel("Not interested")
                 .accessibilityAddTraits(hidden ? .isSelected : [])
         }

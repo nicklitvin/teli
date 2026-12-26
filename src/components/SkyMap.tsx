@@ -3,6 +3,7 @@ import type { Rating } from '../types';
 import { CATALOG, ORDER, imageSrc } from '../lib/catalog';
 import { flight, type Path, type View } from '../lib/flight';
 import { EXTENT, HOODS, sky, type Hood } from '../lib/skymap';
+import { count, track } from '../lib/track';
 import { ZoomIcon } from './Icons';
 
 /** Where to point the view: a spot and how much of the map around it to show. `key` makes a repeat request fly again. */
@@ -605,7 +606,7 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
   // ---- Gestures: one finger pans, two pinch, wheel zooms, a tap picks ----
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef({ moved: 0, t: 0, dist: 0 });
+  const gesture = useRef({ moved: 0, t: 0, dist: 0, pinched: false });
 
   const zoomAt = (px: number, py: number, factor: number) => {
     const c = cam.current;
@@ -628,11 +629,12 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     halt();
     canvas.current!.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, local(e));
-    if (pointers.current.size === 1) gesture.current = { moved: 0, t: performance.now(), dist: 0 };
+    if (pointers.current.size === 1) gesture.current = { moved: 0, t: performance.now(), dist: 0, pinched: false };
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       gesture.current.dist = Math.hypot(a.x - b.x, a.y - b.y);
       gesture.current.moved = 99;
+      gesture.current.pinched = true;
     }
   };
 
@@ -663,7 +665,10 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
     const was = pointers.current.get(e.pointerId);
     pointers.current.delete(e.pointerId);
     if (pointers.current.size === 1) gesture.current.dist = 0;
-    if (!pointers.current.size && moving.current) still();
+    if (!pointers.current.size && moving.current) {
+      still();
+      count(gesture.current.pinched ? 'map_pinches' : 'map_drags');
+    }
     if (!was || pointers.current.size || gesture.current.moved > 8 || performance.now() - gesture.current.t > 500) return;
     // A tap only lands on something with a name showing: the title whose dot is within reach (the
     // nearest, if several) or whose name it's on, else the neighbourhood whose name it's on.
@@ -772,8 +777,10 @@ export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out
   const tapped = useRef(-Infinity);
   const tap = () => {
     const now = performance.now();
-    if (now - tapped.current < 300) zoom.current?.home();
+    const twice = now - tapped.current < 300;
+    if (twice) zoom.current?.home();
     else zoom.current?.tap();
+    track('zoom', { how: twice ? 'double tap' : out ? 'tap out' : 'tap in' });
     tapped.current = now;
   };
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -801,6 +808,7 @@ export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out
     if (d.moved) {
       setOn(false);
       zoom.current?.done();
+      track('zoom', { how: 'slide' });
     }
   };
   return (

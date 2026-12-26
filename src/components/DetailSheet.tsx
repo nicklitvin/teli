@@ -2,11 +2,13 @@ import { useMemo } from 'react';
 import { BY_ID, CATALOG, GENRE_COLORS, imageSrc, isCustom, typeLabel } from '../lib/catalog';
 import { similarTitles } from '../lib/recommend';
 import { useStore } from '../lib/store';
+import { track } from '../lib/track';
 import { useNav } from '../nav';
 import { BookmarkIcon, ChevronLeft, EyeSlashIcon, StarIcon, TrashIcon, XIcon } from './Icons';
 import { POSTER_PX, Poster, VerdictBadge, posterArt } from './Poster';
 import { PosterCard, SectionHeader, Shelf } from './ui';
 
+const openedFromHere = () => track('title_open', { from: 'details' });
 const VERDICT_WORD = { good: 'You liked it', ok: 'It was ok', bad: 'Not for you', dnf: 'You didn’t finish it' } as const;
 
 export function DetailSheet({ id, canGoBack, onBack, onClose }: {
@@ -72,12 +74,12 @@ export function DetailSheet({ id, canGoBack, onBack, onClose }: {
             </button>
           )}
           {!r && (
-            <button className={`secondary-btn ${saved ? 'on' : ''}`} onClick={() => toggleWatchlist(id)}>
+            <button className={`secondary-btn ${saved ? 'on' : ''}`} onClick={() => { toggleWatchlist(id); track('save', { on: !saved, from: 'details' }); }}>
               <BookmarkIcon size={16} filled={saved} /> {saved ? 'Saved' : 'Watchlist'}
             </button>
           )}
           {r && (
-            <button className="secondary-btn danger" onClick={() => unrate(id)}>
+            <button className="secondary-btn danger" onClick={() => { unrate(id); track('rating_removed'); }}>
               <TrashIcon size={16} /> Remove rating
             </button>
           )}
@@ -85,6 +87,7 @@ export function DetailSheet({ id, canGoBack, onBack, onClose }: {
         {!r && (
           <button className="text-btn subtle" onClick={() => {
             toggleDismissed(id);
+            track('hide', { on: !dismissed, from: 'details' });
             if (dismissed) return;
             // Hiding a title means you're done with it: go back to wherever you came from.
             nav.notify(`Hid ${t.title}`, () => toggleDismissed(id));
@@ -105,13 +108,13 @@ export function DetailSheet({ id, canGoBack, onBack, onClose }: {
         {similar.length > 0 && (
           <>
             <SectionHeader title="More like this" />
-            <Shelf>{similar.map((s) => <PosterCard key={s.id} t={s} />)}</Shelf>
+            <Shelf>{similar.map((s) => <PosterCard key={s.id} t={s} onOpen={openedFromHere} />)}</Shelf>
           </>
         )}
         {sameCreator.length > 0 && (
           <>
             <SectionHeader title={t.type === 'movie' ? `More from ${t.creator}` : `More on ${t.creator}`} />
-            <Shelf>{sameCreator.map((s) => <PosterCard key={s.id} t={s} />)}</Shelf>
+            <Shelf>{sameCreator.map((s) => <PosterCard key={s.id} t={s} onOpen={openedFromHere} />)}</Shelf>
           </>
         )}
         {t.image && (

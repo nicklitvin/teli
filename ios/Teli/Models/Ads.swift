@@ -23,7 +23,7 @@ final class Ads: NSObject, NativeAdLoaderDelegate {
     private static let testUnit = "ca-app-pub-3940256099942544/3986624511"
 
     /// True for debug builds and TestFlight installs (their App Store receipt is a sandbox one).
-    private static var isTestBuild: Bool {
+    static var isTestBuild: Bool {
         #if DEBUG
         return true
         #else

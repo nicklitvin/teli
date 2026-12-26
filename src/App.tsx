@@ -4,6 +4,7 @@ import { Guide } from './components/Guide';
 import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
 import { pendingIds, ratedCount, useStore } from './lib/store';
+import { track, trackVisits } from './lib/track';
 import { NavCtx, type Nav } from './nav';
 import { Settings } from './screens/Settings';
 import { TasteMap } from './screens/TasteMap';
@@ -66,7 +67,20 @@ export default function App() {
       return; // storage unavailable: it would come back on every visit
     }
     setGuide(true);
+    track('guide_open', { from: 'first visit' });
   }, []);
+  // How things stand each visit, so settings nobody changes show up too.
+  useEffect(() => trackVisits(() => {
+    const d = dataRef.current;
+    let names = true, posters = false;
+    try {
+      names = localStorage.getItem('teli:sky-names') !== 'off';
+      posters = localStorage.getItem('teli:sky-posters') === 'on';
+    } catch {
+      /* storage unavailable: the defaults */
+    }
+    return { names, posters, rated: ratedCount(d), saved: d.watchlist.length, hidden: d.dismissed.length };
+  }), []);
   const closeGuide = useCallback(() => {
     setGuide(false);
     try {
@@ -99,7 +113,7 @@ export default function App() {
   return (
     <NavCtx.Provider value={nav}>
       <div className="app">
-        <TasteMap active={!settings} onSettings={() => setSettings(true)} />
+        <TasteMap active={!settings} onSettings={() => { setSettings(true); track('settings_open'); }} />
         <Settings active={settings} onBack={() => setSettings(false)} />
       </div>
 

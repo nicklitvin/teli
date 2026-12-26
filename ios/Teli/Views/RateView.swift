@@ -92,7 +92,9 @@ struct RateView: View {
                 .safeAreaInset(edge: .bottom) {
                     Button {
                         guard let verdict else { return }
+                        let editing = store.data.reviews[id] != nil
                         store.rate(id, verdict: verdict, note: note, again: again)
+                        Track.log("rate", ["verdict": verdict.rawValue, "again": again, "note": ReviewNote.clean(note) != nil, "edit": editing])
                         router.notify("Rated \(t.title) \(verdict.label.lowercased())")
                         dismiss()
                     } label: {

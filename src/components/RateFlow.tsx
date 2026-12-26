@@ -3,6 +3,7 @@ import type { Verdict } from '../types';
 import { BY_ID, metaLine } from '../lib/catalog';
 import { MAX_NOTE, VERDICTS, VERDICT_LABEL } from '../lib/rating';
 import { pendingIds, useStore } from '../lib/store';
+import { track } from '../lib/track';
 import { useNav } from '../nav';
 import { CheckIcon, MehIcon, PauseIcon, StarIcon, ThumbIcon, XIcon } from './Icons';
 import { Poster } from './Poster';
@@ -86,6 +87,7 @@ function RatePage({ id, progress, onDone, onSkip, onClose }: {
   const finish = () => {
     if (!verdict) return;
     rate(id, { verdict, note, again });
+    track('rate', { verdict, again, note: !!note.trim(), edit: !!prev });
     onDone(t.title, verdict);
   };
 

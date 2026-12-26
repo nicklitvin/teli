@@ -9,6 +9,7 @@ import { recommend, type Rec } from '../lib/recommend';
 import { normalize, search } from '../lib/search';
 import { HAS_MAP, hoodOf, sky, syncSky, type Hood } from '../lib/skymap';
 import { useStore } from '../lib/store';
+import { track, trackFilter } from '../lib/track';
 import { UNIVERSE, keysOf, type Dimension } from '../lib/taste';
 import { useNav } from '../nav';
 import { AddTitle } from '../components/AddTitle';
@@ -185,6 +186,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   // The highlighted titles, by their place on the map.
   const picked = pickList(picks);
   const source: Source = own ?? deal.mode;
+  const sourceName = SOURCES.find((x) => x.value === source)!.label;
   const looking = picked.length > 0 || !!type;
   // Clearing what narrows the cards leaves what they are (picks, Discover or Watched) alone.
   const narrowing = picked.length + (type ? 1 : 0) + rf.verdicts.length + (rf.again ? 1 : 0);
@@ -198,13 +200,16 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
 
   /** A tap on a genre's name on the map picks just that genre in the filters, or drops it if it's already the one. */
   const pickGenre = ({ label }: Hood) => {
-    setPicks({ ...picks, genres: picks.genres.length === 1 && picks.genres[0] === label ? [] : [label] });
+    const on = !(picks.genres.length === 1 && picks.genres[0] === label);
+    setPicks({ ...picks, genres: on ? [label] : [] });
+    trackFilter('Genres', label, on, 'map');
     setQuery('');
     setFocus(null);
   };
   /** Adds or removes a pick. */
   const togglePick = (dim: Dimension, k: string) => {
     setPicks({ ...picks, [dim]: picks[dim].includes(k) ? picks[dim].filter((x) => x !== k) : [...picks[dim], k] });
+    trackFilter(DIMS.find((d) => d.value === dim)!.label, k, !picks[dim].includes(k));
     setFocus(null);
   };
 
@@ -271,6 +276,20 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
     if (!mine && v !== deal.mode) deal.fresh(v);
     setFocus(null);
   };
+  // A search counts once you pause: how many titles it found, not what you typed.
+  const found = useRef(0);
+  found.current = items.length;
+  useEffect(() => {
+    if (!typed) return;
+    const t = setTimeout(() => track('search', { results: found.current, within: sourceName, filters_on: narrowing }), 1500);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current === filterOpen) return;
+    wasOpen.current = filterOpen;
+    track(filterOpen ? 'filters_open' : 'filters_close', { filters_on: filterCount });
+  }, [filterOpen]);
   const count = `${items.length.toLocaleString()}${(typed ? items.length >= MAX_RESULTS : !own && items.length >= MAX_PICKS) ? '+' : ''}`;
   const kind = typed ? 'result' : own ?? 'pick';
 
@@ -280,6 +299,10 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
     const saved = watch.has(t.id);
     const hood = hoodOf(ORDER.get(t.id)!);
     const hidden = dismissed.has(t.id);
+    const open = () => {
+      nav.openDetail(t.id);
+      track('title_open', { from: onClose ? 'map' : typed ? 'Search' : sourceName });
+    };
     const inRow = !typed && !onClose;
     const why = hidden ? 'Not interested' : frontier?.length ? `New to you: ${frontier.join(', ')}${close ? ', but close to things you love' : ''}`
       : because ? `Because you liked ${because.title}`
@@ -290,11 +313,11 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
     const Icon = !hidden && inRow ? SOURCES.find((x) => x.value === source)!.Icon : null;
     return (
       <div className={`sky-card title-card ${hidden ? 'hid' : ''}`} key={t.id}>
-        <button className="sky-card-main" onClick={() => nav.openDetail(t.id)} aria-label={`${t.title}: details`}>
+        <button className="sky-card-main" onClick={open} aria-label={`${t.title}: details`}>
           <Poster t={t} size="md" />
         </button>
         <div className="title-card-side">
-          <button className="sky-card-text" onClick={() => nav.openDetail(t.id)}>
+          <button className="sky-card-text" onClick={open}>
             <strong>{t.title}</strong>
             <small>{metaLine(t)}</small>
             {why ? <small className="sky-why">{Icon && <Icon size={13} />}<span>{why}</span></small>
@@ -305,11 +328,11 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
               <>
                 <button className="rate-btn" onClick={() => nav.openRate(t.id)}>Rate</button>
                 <button className={`icon-btn glass ${saved ? 'on' : ''}`} aria-label={saved ? 'Remove from watchlist' : 'Save to watchlist'} aria-pressed={saved}
-                  onClick={() => toggleWatchlist(t.id)}>
+                  onClick={() => { toggleWatchlist(t.id); track('save', { on: !saved, from: 'card' }); }}>
                   <BookmarkIcon size={16} filled={saved} />
                 </button>
                 <button className={`icon-btn glass ${hidden ? 'on' : ''}`} aria-label="Not interested" aria-pressed={hidden}
-                  onClick={() => toggleDismissed(t.id)}>
+                  onClick={() => { toggleDismissed(t.id); track('hide', { on: !hidden, from: 'card' }); }}>
                   <EyeSlashIcon size={16} />
                 </button>
               </>
@@ -322,14 +345,14 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
   };
   // After the last card: add what you searched for, or start over.
   const end = typed ? (
-    <button className="deck-add" onClick={() => setAdding(true)}>
+    <button className="deck-add" onClick={() => { setAdding(true); track('add_title_open'); }}>
       <PlusIcon size={16} />
       <span>{items.length ? 'Can’t find it?' : 'No matches.'} <b>Add “{typed}”</b></span>
     </button>
   ) : !items.length && narrowing ? (
-    <button className="deck-add" onClick={clearFilters}><span>Nothing matches. <b>Clear filters</b></span></button>
+    <button className="deck-add" onClick={() => { clearFilters(); track('filters_reset', { from: 'last card' }); }}><span>Nothing matches. <b>Clear filters</b></span></button>
   ) : own ? (
-    <button className="deck-add" onClick={() => showSource('picks')}><span>{items.length ? 'That’s everything.' : `Nothing ${own} yet.`} <b>Back to For you</b></span></button>
+    <button className="deck-add" onClick={() => { showSource('picks'); trackFilter('Show me', 'For you', true, 'last card'); }}><span>{items.length ? 'That’s everything.' : `Nothing ${own} yet.`} <b>Back to For you</b></span></button>
   ) : (
     <p className="deck-add"><span>That’s all for now. Rate a few more to get new picks.</span></p>
   );
@@ -351,6 +374,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
           onHood={pickGenre} zoom={zoomer}
           onPick={(i) => {
             // A title in the row comes up there; anything else gets its own card.
+            if (i !== null) track('map_tap', { in_row: pins.includes(i) });
             if (i !== null && finder.current?.show(i)) return;
             setFocus(i);
           }} />
@@ -402,7 +426,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
           <div className="filters">
             <header className="filters-head">
               <h2>Filters</h2>
-              {filterCount > 0 && <button className="filters-reset" onClick={() => { clearFilters(); setSort('new'); showSource('picks'); }}>Reset</button>}
+              {filterCount > 0 && <button className="filters-reset" onClick={() => { clearFilters(); setSort('new'); showSource('picks'); track('filters_reset', { from: 'filters' }); }}>Reset</button>}
               <button className="icon-btn" onClick={closeFilters} aria-label="Close filters"><XIcon size={15} strokeWidth={2.6} /></button>
             </header>
             <div className="filters-body">
@@ -410,7 +434,8 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                 <h3>Show me</h3>
                 <div className="tiles" role="radiogroup" aria-label="Show me">
                   {SOURCES.map(({ value, label, hint, Icon }) => (
-                    <Tile key={value} radio icon={<Icon size={20} />} label={label} hint={hint} on={source === value} onClick={() => showSource(value)} />
+                    <Tile key={value} radio icon={<Icon size={20} />} label={label} hint={hint} on={source === value}
+                      onClick={() => { showSource(value); trackFilter('Show me', label); }} />
                   ))}
                 </div>
               </section>
@@ -419,7 +444,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                   <h3>Sort</h3>
                   <div className={`tiles ${watchedOnly ? 'three' : ''}`} role="radiogroup" aria-label="Sort">
                     {(watchedOnly ? SORTS : SORTS.slice(0, 2)).map(({ value, label, Icon }) => (
-                      <Tile key={value} radio icon={<Icon size={20} />} label={label} on={sort === value} onClick={() => { setSort(value); setFocus(null); }} />
+                      <Tile key={value} radio icon={<Icon size={20} />} label={label} on={sort === value} onClick={() => { setSort(value); setFocus(null); trackFilter('Sort', label); }} />
                     ))}
                   </div>
                 </section>
@@ -429,19 +454,21 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                 <h3>Type</h3>
                 <div className="tiles three" role="radiogroup" aria-label="Type">
                   {TYPES.map(({ value, label, Icon }) => (
-                    <Tile key={label} radio icon={<Icon size={20} />} label={label} on={type === value} onClick={() => { setType(value); setFocus(null); }} />
+                    <Tile key={label} radio icon={<Icon size={20} />} label={label} on={type === value} onClick={() => { setType(value); setFocus(null); trackFilter('Type', label); }} />
                   ))}
                 </div>
               </section>
               <section aria-label="Map">
                 <h3>Map</h3>
                 <div className="tiles">
-                  <Tile icon={<LetterIcon size={20} />} label="Names" hint="Label the dots" on={names === 'on'} onClick={() => setNames(names === 'on' ? 'off' : 'on')} />
+                  <Tile icon={<LetterIcon size={20} />} label="Names" hint="Label the dots" on={names === 'on'}
+                    onClick={() => { setNames(names === 'on' ? 'off' : 'on'); trackFilter('Map', 'Names', names !== 'on'); }} />
                   {/* Posters go with the names, so turning them on brings the names back. */}
                   <Tile icon={<ImageIcon size={20} />} label="Posters" hint="Art by each name" on={posters === 'on' && names === 'on'}
                     onClick={() => {
                       setPosters(posters === 'on' && names === 'on' ? 'off' : 'on');
                       setNames('on');
+                      trackFilter('Map', 'Posters', !(posters === 'on' && names === 'on'));
                     }} />
                 </div>
               </section>
@@ -479,6 +506,7 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
             <AddTitle initial={typed} type={type ?? undefined} onClose={() => setAdding(false)}
               onDone={(id, added) => {
                 setAdding(false);
+                track('add_title', { added });
                 if (added) nav.notify('Added to Teli');
                 nav.openDetail(id);
               }} />
