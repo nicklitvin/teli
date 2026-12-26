@@ -44,6 +44,8 @@ platform :ios do
     upload(submit_for_review: true)
   end
 
+  # The notes for App Review (listing/review-notes.txt) and your contact details are filled in by hand:
+  # Apple only takes them together, and this repository is public.
   private_lane :upload do |options|
     upload_to_app_store(
       app_identifier: BUNDLE_ID,
