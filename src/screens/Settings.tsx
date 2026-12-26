@@ -7,7 +7,7 @@ import { track } from '../lib/track';
 import { NOTES, VERSION } from '../lib/version';
 import { useNav } from '../nav';
 import {
-  ChartIcon, CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
+  ChartIcon, CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, LockIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
 } from '../components/Icons';
 import { Poster } from '../components/Poster';
 import { Cards, Confirm, Empty, Screen } from '../components/ui';
@@ -313,6 +313,11 @@ function About() {
         <span><strong>How Teli works</strong><small>The one-page guide</small></span>
         <ChevronRight size={16} className="setting-go" />
       </button>
+      <a className="setting" href="/privacy.html" target="_blank" rel="noopener">
+        <LockIcon size={18} />
+        <span><strong>Privacy policy</strong><small>Your ratings stay on this device</small></span>
+        <ChevronRight size={16} className="setting-go" />
+      </a>
       <Patch title="What’s new" aside={VERSION} items={NOTES[0].items} open />
       <details className="patch" onToggle={(e) => { if (e.target === e.currentTarget && e.currentTarget.open) track('earlier_updates_open'); }}>
         <summary><strong>Earlier updates</strong><small /><ChevronRight size={15} className="patch-caret" /></summary>

@@ -1,0 +1,9 @@
+No account or sign-in is needed. Everything in the app is available from first launch.
+
+To try it: rate a few of the titles in the row of cards at the bottom (Rate > Good > Finish). The cards then become recommendations based on those ratings. Swipe the cards to fly around the map, and use the filter button beside the search field to switch between For you, Discover, Watched and Saved.
+
+Teli is a personal logbook. It does not stream, play, sell or link to movies or shows. Ratings and notes stay on the device and are not shared with anyone.
+
+In-app purchase: Settings (the gear) > Remove ads, or the Remove ads button on an ad between the cards. It is a one-time, non-consumable purchase (com.nicklitvin.teli.noads). Restore purchase is in Settings, under it.
+
+ Poster images load from Wikimedia and TVmaze, credited with a link on each title's page.

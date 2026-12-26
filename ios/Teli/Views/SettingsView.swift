@@ -93,6 +93,14 @@ struct SettingsView: View {
                     } label: { row("questionmark.circle", "How Teli works", "The one-page guide", chevron: true) }
                         .buttonStyle(.plain)
                     Divider().overlay(Theme.border)
+                    Link(destination: URL(string: "https://teli-beta.vercel.app/privacy.html")!) {
+                        row("hand.raised", "Privacy policy", "Your ratings stay on this device", chevron: true)
+                    }
+                    Divider().overlay(Theme.border)
+                    Link(destination: URL(string: "https://teli-beta.vercel.app/support.html")!) {
+                        row("envelope", "Support", "Help, or report a problem", chevron: true)
+                    }
+                    Divider().overlay(Theme.border)
                     PatchNote(note: Version.notes[0], latest: true)
                     Divider().overlay(Theme.border)
                     earlier

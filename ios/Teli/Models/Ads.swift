@@ -38,6 +38,9 @@ final class Ads: NSObject, NativeAdLoaderDelegate {
 
     func start() {
         guard loader == nil, !Self.unit.isEmpty else { return }
+        // Ads are chosen by what's on screen, not by following you around: that's what the privacy
+        // policy and the App Store privacy label say.
+        MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
         MobileAds.shared.start()
         load()
     }

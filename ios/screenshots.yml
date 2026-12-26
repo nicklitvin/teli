@@ -1,0 +1,24 @@
+# The app plus the UI test that takes the App Store screenshots. Kept out of project.yml so
+# release builds never see it. Used by .github/workflows/screenshots.yml.
+include: [project.yml]
+name: Teli
+targets:
+  TeliScreenshots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ScreenshotTests]
+    dependencies:
+      - target: Teli
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicklitvin.teli.screenshots
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Teli
+schemes:
+  TeliScreenshots:
+    build:
+      targets:
+        Teli: all
+        TeliScreenshots: [test]
+    test:
+      targets: [TeliScreenshots]

@@ -1,0 +1,53 @@
+# Keeps the App Store listing in step with ios/listing (name, description, screenshots, age
+# rating, price). Uses the same ASC_* secrets as testflight.yml; the key needs the App Manager role.
+#
+#   - Merging a listing change to main uploads it as a draft.
+#   - On other branches it only reports what App Store Connect has now.
+#   - Actions > App Store > Run workflow > "submit" sends the listing and newest build to Apple's
+#     review. Nothing else does.
+name: App Store
+
+on:
+  push:
+    paths:
+      - 'ios/listing/metadata/**'
+      - 'ios/listing/screenshots/**'
+      - 'ios/listing/age_rating.json'
+      - 'ios/fastlane/**'
+      - '.github/workflows/app-store.yml'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        default: status
+        options: [status, listing, submit]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LANE: ${{ inputs.action || (github.ref == 'refs/heads/main' && 'listing' || 'status') }}
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+      FASTLANE_OPT_OUT_USAGE: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: gem install fastlane -v 2.243.0 --no-document
+      - name: Run
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: fastlane ios "$LANE"
