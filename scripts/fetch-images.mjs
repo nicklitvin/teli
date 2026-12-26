@@ -18,7 +18,7 @@ const catalog = JSON.parse(readFileSync(join(root, 'src/data/catalog.json'), 'ut
 const images = !process.argv.includes('--all') && existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')) : {};
 
 const API = 'https://en.wikipedia.org/w/api.php';
-const UA = 'TeliCatalogBuilder/0.2 (https://github.com/nicklitvin/teli)';
+const UA = 'TeliCatalogBuilder/0.2 (https://teli-beta.vercel.app)';
 const THUMB = 500;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

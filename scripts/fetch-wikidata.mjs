@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(root, 'data/wikidata.json');
-const UA = 'TeliCatalogBuilder/0.4 (https://github.com/nicklitvin/teli)';
+const UA = 'TeliCatalogBuilder/0.4 (https://teli-beta.vercel.app)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const KINDS = {
