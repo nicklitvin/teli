@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { Rating } from '../types';
 import { CATALOG, ORDER, imageSrc } from '../lib/catalog';
 import { flight, type Path, type View } from '../lib/flight';
+import { posterArt } from './Poster';
 import { EXTENT, HOODS, sky, type Hood } from '../lib/skymap';
 import { count, track } from '../lib/track';
 import { ZoomIcon } from './Icons';
@@ -445,7 +446,10 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
         const top = y - THUMB.h / 2;
         ctx.save();
         pill(ctx, x, top, THUMB.w, THUMB.h, 4);
-        ctx.fillStyle = `${HOODS.find((h) => h.id === sky.c[i])?.color ?? '#8e8e93'}55`;
+        // Teli's own art for the title until the poster is here, as on the cards.
+        const art = ctx.createLinearGradient(x, top, x + THUMB.w, top + THUMB.h);
+        posterArt(CATALOG[i]).colors.forEach((c, n) => art.addColorStop(n, c));
+        ctx.fillStyle = art;
         ctx.fill();
         ctx.clip();
         const img = thumb(i, redraw);

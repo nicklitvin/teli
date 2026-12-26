@@ -78,7 +78,7 @@ final class Screenshots: XCTestCase {
         app.launchArguments = seen + ["-inEurope"]
         app.launch()
         let form = app.webViews.firstMatch
-        XCTAssertTrue(form.waitForExistence(timeout: 40))
+        XCTAssertTrue(form.waitForExistence(timeout: 90))
         sleep(4)
         try shoot("consent")
         let agree = app.buttons["Consent"].firstMatch

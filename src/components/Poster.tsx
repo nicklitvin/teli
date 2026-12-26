@@ -34,7 +34,8 @@ export function posterArt(t: Title) {
   // Shrink the type so the longest word fits on one line instead of breaking mid-word.
   const longest = Math.max(...t.title.split(/\s+/).map((w) => w.length));
   const fit = Math.min(1, (font === 'sans' ? 8.5 : 10) / longest);
-  return { background, font, align, hue, fit };
+  const colors = [`hsl(${hue} ${sat}% 50%)`, `hsl(${hue2} ${Math.min(95, sat + 10)}% 20%)`] as const;
+  return { background, colors, font, align, hue, fit };
 }
 
 interface PosterProps {

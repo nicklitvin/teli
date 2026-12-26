@@ -29,7 +29,7 @@ final class Thumbs {
 /// constellations. Your picks sit in a row of cards at the bottom; swipe them and the map flies from
 /// one to the next. Under them, one row: search (whose results take the picks' place), filters and
 /// zoom. The filters narrow the cards and light up what matches on the map; they also choose between
-/// For you, Discover, Watched and Saved, and how the map is drawn. Drag to pan, pinch to
+/// For you, Discover, Watched and Saved. Drag to pan, pinch to
 /// zoom. Only things with a name showing can be tapped: a title's name (or its dot) opens it, a
 /// genre's name picks it in the filters. Names hold their place while the map moves and new ones fade
 /// in once it settles.
@@ -919,7 +919,9 @@ struct GalaxyView: View {
                 ctx.opacity = titleAlpha * k * (mine.contains(i) ? 1 : 0.85) * (faded(i) ? 0.5 : 1)
                 let slot = CGRect(x: x, y: y - thumb.height / 2, width: thumb.width, height: thumb.height)
                 let shape = Path(roundedRect: slot, cornerRadius: 4)
-                ctx.fill(shape, with: .color((sky.hood(at: i)?.color ?? .gray).opacity(0.33)))
+                // Teli's own art for the title until the poster is here, as on the cards.
+                ctx.fill(shape, with: .linearGradient(Gradient(colors: PosterArt.colors(for: t)),
+                                                      startPoint: slot.origin, endPoint: CGPoint(x: slot.maxX, y: slot.maxY)))
                 if let img = Thumbs.shared.image(for: t), img.size.width > 0, img.size.height > 0 {
                     // Cover the slot: scale the poster to fill it, cropped from the middle.
                     let scale = max(slot.width / img.size.width, slot.height / img.size.height)

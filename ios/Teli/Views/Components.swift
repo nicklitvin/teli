@@ -92,18 +92,18 @@ struct PosterArt: View {
     let title: Title
     var showTitle = true
 
-    private var hash: UInt32 {
+    /// The title's own two colours, top left to bottom right.
+    static func colors(for title: Title) -> [Color] {
         var h: UInt32 = 2166136261
         for u in title.id.utf16 { h = (h ^ UInt32(u)) &* 16777619 }
-        return h
+        let hue = Double(h % 360) / 360
+        let hue2 = Double((h % 360 + 25 + (h >> 9) % 80) % 360) / 360
+        return [Color(hue: hue, saturation: 0.65, brightness: 0.62), Color(hue: hue2, saturation: 0.75, brightness: 0.22)]
     }
 
     var body: some View {
-        let h = hash
-        let hue = Double(h % 360) / 360
-        let hue2 = Double((h % 360 + 25 + (h >> 9) % 80) % 360) / 360
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(hue: hue, saturation: 0.65, brightness: 0.62), Color(hue: hue2, saturation: 0.75, brightness: 0.22)],
+            LinearGradient(colors: Self.colors(for: title),
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if showTitle {
                 Text(title.title)
