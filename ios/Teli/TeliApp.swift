@@ -32,6 +32,12 @@ final class Router {
     var detail: Item?
     /// The page on how Teli works is open.
     var guide = false
+    /// What's new since the version you opened last.
+    var news: [Version.Note] = []
+    /// A newer version on the App Store.
+    var update: Updates.Newer?
+    /// One of the pages that greet you is up, so nothing else should come up by itself.
+    var greeting: Bool { guide || !news.isEmpty || update != nil }
     /// A short message at the top of the screen ("Rated Dune good").
     var toast: String?
 
@@ -76,17 +82,31 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.bg)
         }
+        .sheet(isPresented: Binding(get: { !router.news.isEmpty }, set: { if !$0 { router.news = [] } })) {
+            WhatsNewView(notes: router.news)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.bg)
+        }
+        .sheet(item: $router.update) { update in
+            UpdateView(update: update)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.bg)
+        }
         .onAppear {
+            let news = Updates.unseen(returning: guided || store.data != AppData())
             // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
             if !guided && store.data == AppData() {
                 router.guide = true
                 Track.log("guide_open", ["from": "first visit"])
+            } else {
+                router.news = news
             }
         }
         .task { await noAds.start() }
         .onChange(of: phase, initial: true) { _, now in
             // How things stand each visit, so settings nobody changes show up too.
             if now == .active {
+                Task { await offerUpdate() }
                 Track.open(["names": names, "posters": posters, "ads_removed": noAds.owned, "rated": store.ratedCount,
                             "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
             } else if now == .background {
@@ -104,5 +124,12 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.3), value: router.toast)
+    }
+
+    /// Only over the map: never on top of something you're doing.
+    private func offerUpdate() async {
+        guard let update = await Updates.check(), !router.greeting, !Ads.shared.asking,
+              router.rating == nil, router.detail == nil, router.path.isEmpty else { return }
+        router.update = update
     }
 }

@@ -71,6 +71,7 @@ Both apps send which controls get used to Teli's own [Mixpanel project](https://
 | `save`, `hide` | `on`, `from` (card, details, settings) |
 | `add_title_open`, `add_title` | `added` |
 | `guide_open` | `from` (first visit, settings) |
+| `update_offer` (iPhone) | `choice` (update, skip, later) |
 | `settings_open`, `stats_open`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `backup_import`, `reset_everything` | |
 | `remove_ads_ask`, `remove_ads_result`, `remove_ads_restore` (iPhone) | `from` (ad, settings); `value` (bought, cancelled, pending, failed, unavailable); `found` |
 

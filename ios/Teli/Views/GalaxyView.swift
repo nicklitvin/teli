@@ -226,10 +226,10 @@ struct GalaxyView: View {
                 kept = back ? browsed : []
                 startOver(from: back ? browsedTo : 0)
             }
-            .task(id: router.guide) {
-                // Not over the first-visit guide: the ad consent form waits until it's closed.
+            .task(id: router.greeting) {
+                // Not over the guide or what's new: the ad consent form waits until they're closed.
                 try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, !router.guide, !noAds.owned else { return }
+                guard !Task.isCancelled, !router.greeting, !noAds.owned else { return }
                 ads.start()
             }
             .onChange(of: noAds.owned) { _, owned in

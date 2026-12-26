@@ -3,7 +3,10 @@ export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
     version: '1.19.6',
     date: '2026-12-26',
-    items: ['In the EU, UK and Switzerland, the iPhone app asks before showing ads'],
+    items: [
+      'See what’s new the first time you open Teli after an update',
+      'In the EU, UK and Switzerland, the iPhone app asks before showing ads',
+    ],
   },
   {
     version: '1.19.5',
@@ -257,3 +260,20 @@ export const NOTES: { version: string; date: string; items: string[] }[] = [
 ];
 
 export const VERSION = NOTES[0].version;
+
+const isNewer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) > 0;
+
+/**
+ * The notes since the version you opened last. Nothing on a first visit, or if you've seen them.
+ * `returning`: you used Teli before it kept track of this, so you get the latest notes only.
+ */
+export function unseenNotes(returning: boolean) {
+  try {
+    const last = localStorage.getItem('teli:version-seen');
+    localStorage.setItem('teli:version-seen', VERSION);
+    if (!last) return returning ? NOTES.slice(0, 1) : [];
+    return NOTES.filter((n) => isNewer(n.version, last));
+  } catch {
+    return []; // storage unavailable: they would come back on every visit
+  }
+}

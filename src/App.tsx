@@ -3,8 +3,10 @@ import { DetailSheet } from './components/DetailSheet';
 import { Guide } from './components/Guide';
 import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
+import { WhatsNew } from './components/WhatsNew';
 import { pendingIds, ratedCount, useStore } from './lib/store';
 import { track, trackVisits } from './lib/track';
+import { unseenNotes, type NOTES } from './lib/version';
 import { NavCtx, type Nav } from './nav';
 import { Settings } from './screens/Settings';
 import { TasteMap } from './screens/TasteMap';
@@ -21,6 +23,7 @@ export default function App() {
   const [rate, setRate] = useState<{ ids: string[]; intro?: boolean; key: number } | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
   const [guide, setGuide] = useState(false);
+  const [news, setNews] = useState<{ notes: typeof NOTES; open: boolean }>({ notes: [], open: false });
   const [toast, setToast] = useState<{ text: string; undo?: () => void; key: number } | null>(null);
 
   useEffect(() => {
@@ -57,14 +60,19 @@ export default function App() {
     },
   }), []);
 
-  // First time here: how Teli works. Anyone with ratings or a watchlist from before the guide knows their way around.
+  // After an update: what's new. First time here: how Teli works. Anyone with ratings or a watchlist from before the guide knows their way around.
   useEffect(() => {
     const d = dataRef.current;
-    if (ratedCount(d) || d.watchlist.length || d.dismissed.length) return;
+    let returning = ratedCount(d) + d.watchlist.length + d.dismissed.length > 0;
     try {
-      if (localStorage.getItem('teli:guided')) return;
+      returning ||= !!localStorage.getItem('teli:guided');
     } catch {
       return; // storage unavailable: it would come back on every visit
+    }
+    const notes = unseenNotes(returning);
+    if (returning) {
+      if (notes.length) setNews({ notes, open: true });
+      return;
     }
     setGuide(true);
     track('guide_open', { from: 'first visit' });
@@ -89,6 +97,8 @@ export default function App() {
       /* storage unavailable */
     }
   }, []);
+
+  const closeNews = useCallback(() => setNews((n) => ({ ...n, open: false })), []);
 
   // Ratings carried over from the old rankings: ask once per visit to go through them again.
   useEffect(() => {
@@ -128,6 +138,9 @@ export default function App() {
       </Sheet>
       <Sheet open={guide} onClose={closeGuide} z={70} label="How Teli works">
         <Guide onClose={closeGuide} />
+      </Sheet>
+      <Sheet open={news.open} onClose={closeNews} z={70} label="What’s new">
+        <WhatsNew notes={news.notes} onClose={closeNews} />
       </Sheet>
       {toast && (
         <div className="toast" key={toast.key} role="status">

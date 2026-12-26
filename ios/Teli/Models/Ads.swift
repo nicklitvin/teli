@@ -19,7 +19,8 @@ final class Ads: NSObject, NativeAdLoaderDelegate {
 
     @ObservationIgnored private var loader: AdLoader?
     @ObservationIgnored private var asked = Date.distantPast
-    @ObservationIgnored private var asking = false
+    /// The consent form is up, or about to be.
+    @ObservationIgnored private(set) var asking = false
 
     /// Where the law gives you a say over ads (the EU, UK and Switzerland), Settings has a row to change it.
     private(set) var hasChoices = false

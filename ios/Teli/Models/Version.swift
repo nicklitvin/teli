@@ -11,6 +11,7 @@ enum Version {
 
     static let notes: [Note] = [
         Note(version: "1.19.6", date: "2026-12-26", items: [
+            "See what’s new the first time you open Teli after an update, and hear when there’s a new version on the App Store",
             "In the EU, UK and Switzerland, Teli asks before showing ads, and Settings has Ad privacy choices",
         ]),
         Note(version: "1.19.5", date: "2026-12-25", items: [

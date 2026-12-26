@@ -4,10 +4,13 @@ import XCTest
 /// The workflow puts listing/demo-data.py's logbook in the app first.
 final class Screenshots: XCTestCase {
     private var app: XCUIApplication!
+    /// As if you'd already seen what's new in this version.
+    private let seen = ["-teli.version.seen", "99.0"]
 
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
+        app.launchArguments = seen
         app.launch()
         // The map opens whole, then flies to the first pick.
         XCTAssertTrue(app.buttons["Rate"].firstMatch.waitForExistence(timeout: 30))
@@ -56,10 +59,23 @@ final class Screenshots: XCTestCase {
         try shoot("watched")
     }
 
+    /// Not for the listing: checks what's new comes up after an update, and goes away.
+    func testWhatsNew() throws {
+        app.terminate()
+        app.launchArguments = ["-teli.version.seen", "1.19.4"]
+        app.launch()
+        let done = app.buttons["Continue"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20))
+        sleep(2)
+        try shoot("whats-new")
+        done.tap()
+        XCTAssertTrue(app.buttons["Rate"].firstMatch.waitForExistence(timeout: 10))
+    }
+
     /// Not for the listing: checks the ad consent form comes up for someone in the EU.
     func testConsent() throws {
         app.terminate()
-        app.launchArguments = ["-inEurope"]
+        app.launchArguments = seen + ["-inEurope"]
         app.launch()
         let form = app.webViews.firstMatch
         XCTAssertTrue(form.waitForExistence(timeout: 40))
