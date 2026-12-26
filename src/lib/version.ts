@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.18.0',
+    date: '2026-12-25',
+    items: [
+      'A one-page guide to how Teli works, shown the first time you open it and kept in Settings',
+      'Settings: simpler stats, covering everything you’ve rated',
+      'Settings: earlier updates are folded away',
+    ],
+  },
+  {
     version: '1.17.1',
     date: '2026-12-25',
     items: [

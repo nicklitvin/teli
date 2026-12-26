@@ -1,40 +1,28 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
-import type { MediaType, Rating } from '../types';
+import type { Rating } from '../types';
 import { BY_ID } from '../lib/catalog';
 import { VERDICTS, VERDICT_LABEL, countVerdicts, verdictSummary } from '../lib/rating';
 import { emptyData, parseBackup, pendingIds, ratedCount, useStore, type Data } from '../lib/store';
 import { NOTES, VERSION } from '../lib/version';
 import { useNav } from '../nav';
 import {
-  CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
+  CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
 } from '../components/Icons';
-import { Cards, Confirm, Empty, Screen, Segmented, TitleRow } from '../components/ui';
+import { Cards, Confirm, Empty, Screen, TitleRow } from '../components/ui';
 
 type Pending = { kind: 'import'; data: Data; name: string } | { kind: 'reset' };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const TYPES: { value: MediaType | 'all'; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'movie', label: 'Movies' },
-  { value: 'tv', label: 'Shows' },
-];
-
 const DAY = 864e5;
 /**
  * Settings, opened over the Galaxy by the gear: your stats, backups (import and reset ask first),
- * hidden titles, and the version with what's new.
+ * hidden titles, the guide, and the version with what's new.
  */
 export function Settings({ active, onBack }: { active: boolean; onBack: () => void }) {
-  const { data, ratings } = useStore();
+  const { ratings } = useStore();
   const [hiddenPage, setHiddenPage] = useState(false);
-  const [type, setType] = useState<MediaType | 'all'>('all');
-  const rated = useMemo(() => [...ratings.values()].filter((r) => type === 'all' || r.type === type), [ratings, type]);
-  // What's on your watchlist now, with when you saved it (0 if from before that was kept).
-  const saved = useMemo(
-    () => data.watchlist.filter((id) => type === 'all' || BY_ID.get(id)?.type === type).map((id) => data.saved[id] ?? 0),
-    [data.watchlist, data.saved, type],
-  );
+  const rated = useMemo(() => [...ratings.values()], [ratings]);
 
   if (hiddenPage) {
     return (
@@ -49,8 +37,7 @@ export function Settings({ active, onBack }: { active: boolean; onBack: () => vo
         <button className="icon-btn" aria-label="Back to the Galaxy" onClick={onBack}><ChevronLeft size={18} /></button>
         <h2>Settings</h2>
       </div>
-      <div className="stats-type"><Segmented value={type} options={TYPES} onChange={setType} /></div>
-      <Stats rated={rated} saved={saved} noun={type === 'all' ? 'titles' : type === 'movie' ? 'movies' : 'shows'} />
+      <Stats rated={rated} />
       <Options onHidden={() => setHiddenPage(true)} />
     </Screen>
   );
@@ -67,8 +54,8 @@ function top(keys: string[], n = 3) {
  * Charts of what you've rated: a few big numbers, the
  * good / ok / bad split as a ring, ratings per day over the last 30 days, and top genres and tags as bars.
  */
-function Stats({ rated, saved, noun }: { rated: Rating[]; saved: number[]; noun: string }) {
-  if (!rated.length && !saved.length) return <div className="stats-panel"><p className="stats-empty">Rate a few {noun} to see your stats.</p></div>;
+function Stats({ rated }: { rated: Rating[] }) {
+  if (!rated.length) return <div className="stats-panel"><p className="stats-empty">Rate a few titles to see your stats.</p></div>;
   const done = rated.filter((r) => !r.pending);
   const n = countVerdicts(done);
   const today = new Date().setHours(0, 0, 0, 0);
@@ -129,43 +116,7 @@ function Stats({ rated, saved, noun }: { rated: Rating[]; saved: number[]; noun:
         <figcaption>Genres</figcaption>
         <Bars rows={genres.map(([g, k]) => [g, k])} />
       </figure>
-      <Watchlist rated={done} saved={saved} />
     </div>
-  );
-}
-
-/**
- * How much you bookmark and how much of it you get round to: everything you've saved (still
- * waiting, or rated since) as one bar, with the watched part filled in.
- */
-function Watchlist({ rated, saved }: { rated: Rating[]; saved: number[] }) {
-  const watched = rated.filter((r) => r.fromList !== undefined);
-  const total = watched.length + saved.length;
-  if (!total) return null;
-  const since = Date.now() - 30 * DAY;
-  const savedLately = saved.filter((at) => at >= since).length + watched.filter((r) => r.fromList! >= since).length;
-  const watchedLately = watched.filter((r) => r.at >= since).length;
-  const waits = watched.filter((r) => r.fromList! > 0).map((r) => (r.at - r.fromList!) / DAY);
-  const wait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null;
-  const pct = Math.round((watched.length / total) * 100);
-  return (
-    <figure className="stat-chart">
-      <figcaption>Watchlist</figcaption>
-      <div className="stat-funnel" role="img" aria-label={`${total} saved, ${watched.length} watched (${pct}%)`}>
-        <span className="funnel-bar"><b style={{ width: `${pct}%` }} /></span>
-        <strong>{pct}%</strong>
-      </div>
-      <div className="stat-minis">
-        <span><b>{total}</b>saved</span>
-        <span><b>{watched.length}</b>watched</span>
-        <span><b>{saved.length}</b>waiting</span>
-        {wait !== null && <span><b>{wait}d</b>to watch</span>}
-      </div>
-      <div className="stat-minis lately">
-        <span><b>+{savedLately}</b>saved, 30 days</span>
-        <span><b>{watchedLately}</b>watched, 30 days</span>
-      </div>
-    </figure>
   );
 }
 
@@ -314,8 +265,9 @@ function Options({ onHidden }: { onHidden: () => void }) {
   );
 }
 
-/** The version, and what changed in each release (the latest open). */
+/** The version, the guide, and what changed in this release, with earlier ones folded away. */
 function About() {
+  const nav = useNav();
   const day = (d: string, long?: boolean) =>
     new Date(`${d}T12:00`).toLocaleDateString(undefined, long ? { month: 'long', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' });
   return (
@@ -324,16 +276,27 @@ function About() {
         <SparklesIcon size={18} />
         <span><strong>Teli {VERSION}</strong><small>Updated {day(NOTES[0].date, true)}</small></span>
       </div>
-      {NOTES.map((n, i) => (
-        <details key={n.version} className="patch" open={i === 0}>
-          <summary>
-            <strong>{i === 0 ? 'What’s new' : n.version}</strong>
-            <small>{i === 0 ? n.version : day(n.date)}</small>
-            <ChevronRight size={15} className="patch-caret" />
-          </summary>
-          <ul>{n.items.map((x) => <li key={x}>{x}</li>)}</ul>
-        </details>
-      ))}
+      <button className="setting" onClick={nav.openGuide}>
+        <HelpIcon size={18} />
+        <span><strong>How Teli works</strong><small>The one-page guide</small></span>
+        <ChevronRight size={16} className="setting-go" />
+      </button>
+      <Patch title="What’s new" aside={VERSION} items={NOTES[0].items} open />
+      <details className="patch">
+        <summary><strong>Earlier updates</strong><small /><ChevronRight size={15} className="patch-caret" /></summary>
+        <div className="patches">
+          {NOTES.slice(1).map((n) => <Patch key={n.version} title={n.version} aside={day(n.date)} items={n.items} />)}
+        </div>
+      </details>
     </div>
+  );
+}
+
+function Patch({ title, aside, items, open }: { title: string; aside: string; items: string[]; open?: boolean }) {
+  return (
+    <details className="patch" open={open}>
+      <summary><strong>{title}</strong><small>{aside}</small><ChevronRight size={15} className="patch-caret" /></summary>
+      <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul>
+    </details>
   );
 }

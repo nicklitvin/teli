@@ -4,8 +4,6 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
     case movie, tv
     var id: String { rawValue }
     var label: String { self == .movie ? "Movie" : "TV Show" }
-    var plural: String { self == .movie ? "Movies" : "Shows" }
-    var noun: String { self == .movie ? "movies" : "shows" }
 }
 
 /// Good, ok or bad, or `dnf`: you didn't finish it.

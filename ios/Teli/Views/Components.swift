@@ -214,39 +214,3 @@ struct EmptyState: View {
         .frame(maxWidth: .infinity)
     }
 }
-
-/// A segmented control: a white pill slides to whichever is picked.
-struct PillPicker<Value: Hashable>: View {
-    let options: [Value]
-    @Binding var selection: Value
-    let label: (Value) -> String
-    @Namespace private var space
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options, id: \.self) { o in
-                segment(o)
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.08)))
-    }
-
-    private func segment(_ o: Value) -> some View {
-        let on = o == selection
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) { selection = o }
-        } label: {
-            Text(label(o))
-                .font(.system(size: 15, weight: on ? .semibold : .medium))
-                .foregroundStyle(on ? Theme.onGlow : Theme.text2)
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background {
-                    if on { Capsule().fill(Color.white).matchedGeometryEffect(id: "thumb", in: space) }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}

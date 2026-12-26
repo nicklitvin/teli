@@ -30,6 +30,8 @@ final class Router {
     var rating: Item?
     /// The title whose detail sheet is open.
     var detail: Item?
+    /// The page on how Teli works is open.
+    var guide = false
     /// A short message at the top of the screen ("Rated Dune good").
     var toast: String?
 
@@ -48,6 +50,8 @@ final class Router {
 struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(Store.self) private var store
+    /// You've seen the guide.
+    @AppStorage("teli.guided") private var guided = false
 
     var body: some View {
         @Bindable var router = router
@@ -62,6 +66,15 @@ struct RootView: View {
         .sheet(item: $router.detail) { item in
             NavigationStack { DetailView(id: item.id) }
                 .presentationBackground(Theme.bg)
+        }
+        .sheet(isPresented: $router.guide, onDismiss: { guided = true }) {
+            GuideView()
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.bg)
+        }
+        .onAppear {
+            // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
+            if !guided && store.data == AppData() { router.guide = true }
         }
         .overlay(alignment: .top) {
             if let toast = router.toast {

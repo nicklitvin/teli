@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSheet } from './components/DetailSheet';
+import { Guide } from './components/Guide';
 import { RateFlow } from './components/RateFlow';
 import { Sheet } from './components/Sheet';
-import { pendingIds, useStore } from './lib/store';
+import { pendingIds, ratedCount, useStore } from './lib/store';
 import { NavCtx, type Nav } from './nav';
 import { Settings } from './screens/Settings';
 import { TasteMap } from './screens/TasteMap';
@@ -18,6 +19,7 @@ export default function App() {
 
   const [rate, setRate] = useState<{ ids: string[]; intro?: boolean; key: number } | null>(null);
   const [rateOpen, setRateOpen] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void; key: number } | null>(null);
 
   useEffect(() => {
@@ -46,10 +48,33 @@ export default function App() {
       setRate({ ids, intro, key: Date.now() });
       setRateOpen(true);
     },
+    openGuide() {
+      setGuide(true);
+    },
     notify(text, undo) {
       setToast({ text, undo, key: Date.now() });
     },
   }), []);
+
+  // First time here: how Teli works. Anyone with ratings or a watchlist from before the guide knows their way around.
+  useEffect(() => {
+    const d = dataRef.current;
+    if (ratedCount(d) || d.watchlist.length || d.dismissed.length) return;
+    try {
+      if (localStorage.getItem('teli:guided')) return;
+    } catch {
+      return; // storage unavailable: it would come back on every visit
+    }
+    setGuide(true);
+  }, []);
+  const closeGuide = useCallback(() => {
+    setGuide(false);
+    try {
+      localStorage.setItem('teli:guided', '1');
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
 
   // Ratings carried over from the old rankings: ask once per visit to go through them again.
   useEffect(() => {
@@ -86,6 +111,9 @@ export default function App() {
       </Sheet>
       <Sheet open={rateOpen} onClose={closeRate} z={60} label="Rate title">
         {rate && <RateFlow key={rate.key} ids={rate.ids} intro={rate.intro} onClose={closeRate} />}
+      </Sheet>
+      <Sheet open={guide} onClose={closeGuide} z={70} label="How Teli works">
+        <Guide onClose={closeGuide} />
       </Sheet>
       {toast && (
         <div className="toast" key={toast.key} role="status">

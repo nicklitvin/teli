@@ -285,7 +285,6 @@ h1, h2, h3, p { margin: 0; }
 
 .genre-wrap { display: flex; flex-wrap: wrap; gap: 6px; animation: fadeIn 0.2s; }
 /* Your stats, on top of Settings. */
-.stats-type { padding: 0 var(--gutter) 12px; }
 .stats-panel {
   margin: 0 var(--gutter);
   display: flex; flex-direction: column; gap: 12px; padding: 14px; animation: fadeIn 0.2s;
@@ -306,7 +305,7 @@ h1, h2, h3, p { margin: 0; }
 .stat-legend span { display: flex; align-items: center; gap: 8px; }
 .stat-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .stat-legend b { color: var(--text); font-weight: 650; margin-left: auto; padding-left: 14px; font-variant-numeric: tabular-nums; }
-.stat-chart { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.stat-chart { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-top: 10px; }
 .stat-chart figcaption { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
 .stat-days { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
 .stat-day {
@@ -314,21 +313,12 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 2px; background: linear-gradient(to top, var(--surface-hi) 3px, transparent 3px);
 }
 .stat-day i { display: block; background: var(--c); border-radius: 2px; }
-.stat-bars { display: flex; flex-direction: column; gap: 7px; }
+.stat-bars { display: flex; flex-direction: column; gap: 11px; }
 .stat-row { display: grid; grid-template-columns: 76px 1fr 22px; align-items: center; gap: 10px; font-size: 12.5px; }
 .stat-row span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-row i { height: 8px; border-radius: 4px; background: var(--surface-hi); overflow: hidden; }
+.stat-row i { height: 8px; }
 .stat-row b { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 .stat-row small { font-size: 12px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
-.stat-funnel { display: flex; align-items: center; gap: 12px; }
-.funnel-bar { flex: 1; height: 14px; border-radius: 7px; background: var(--surface-hi); overflow: hidden; }
-.funnel-bar b { display: block; height: 100%; min-width: 4px; border-radius: 7px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
-.stat-funnel strong { font-family: var(--font-display); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat-minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 6px; }
-.stat-minis span { display: flex; flex-direction: column; gap: 1px; font-size: 11px; color: var(--text-3); }
-.stat-minis b { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.stat-minis.lately { grid-template-columns: 1fr 1fr; padding-top: 2px; }
-.stat-minis.lately b { font-size: 15px; color: var(--accent-text); }
 
 /* ---------- Search ---------- */
 .search-bar { display: flex; align-items: center; gap: 8px; }
@@ -393,7 +383,9 @@ h1, h2, h3, p { margin: 0; }
 .patch summary strong { font-size: 13.5px; font-weight: 600; }
 .patch summary small { margin-left: auto; font-size: 12px; color: var(--text-3); }
 .patch-caret { color: var(--text-3); transition: transform 0.2s; flex: none; }
-.patch[open] .patch-caret { transform: rotate(90deg); }
+.patch[open] > summary .patch-caret { transform: rotate(90deg); }
+.patches { padding: 0 0 8px 12px; }
+.patches .patch { border-top: 0; }
 .patch ul { margin: 0; padding: 0 16px 14px 34px; display: grid; gap: 6px; }
 .patch li { font-size: 13px; line-height: 1.45; color: var(--text-2); }
 
@@ -464,6 +456,18 @@ h1, h2, h3, p { margin: 0; }
 .sky-bottom > * { pointer-events: auto; }
 .sky-stage { display: contents; }
 .sky-dock { display: flex; flex-direction: column; gap: 10px; }
+
+/* The guide: how Teli works, on one page */
+.guide { --pad: 24px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.guide-body { flex: 1; min-height: 0; overflow-y: auto; padding: 40px 24px 20px; }
+.guide h2 { font-size: 28px; }
+.guide p { margin-top: 6px; font-size: 15px; color: var(--text-2); }
+.guide ul { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 22px; }
+.guide li { display: flex; gap: 16px; }
+.guide li > span { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.07); color: var(--accent-text); }
+.guide li div { display: grid; gap: 3px; }
+.guide li strong { font-size: 15.5px; font-weight: 650; }
+.guide li small { font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
 
 /* Search at the bottom of the map: a row of title cards, then search, filters, zoom and settings in one row */
 .sky-dock .search-field, .dock-btn {

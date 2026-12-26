@@ -2,12 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Settings, opened by the gear: your stats, backups (import and reset ask
-/// first), hidden titles, and the version with what's new.
+/// first), hidden titles, the guide, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
-    /// Which of your ratings the stats cover; nil is all of them.
-    @State private var type: MediaType?
     @State private var importing = false
     @State private var pendingImport: (data: AppData, name: String)?
     @State private var confirmReset = false
@@ -17,9 +15,8 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PillPicker(options: [nil, .movie, .tv], selection: $type) { (m: MediaType?) in m?.plural ?? "All" }
-                    .padding(.top, 8).padding(.bottom, 14)
-                stats
+                StatsView(rated: Array(store.ratings.values))
+                    .padding(.top, 8)
                 options
             }
             .padding(.horizontal, 16)
@@ -29,14 +26,6 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.bg, for: .navigationBar)
-    }
-
-    private func counts(_ m: MediaType?) -> Bool { type == nil || m == type }
-
-    private var stats: some View {
-        let rated: [Rating] = store.ratings.values.filter { counts($0.type) }
-        let waiting: [String] = store.data.watchlist.filter { counts(Catalog.shared[$0]?.type) }
-        return StatsView(rated: rated, saved: waiting.map { store.data.saved[$0] ?? 0 }, noun: type?.noun ?? "titles")
     }
 
     private var options: some View {
@@ -74,10 +63,13 @@ struct SettingsView: View {
             group {
                 VStack(alignment: .leading, spacing: 0) {
                     row("sparkles", "Teli \(Version.current)", "Updated \(Version.date(Version.notes[0].date))")
-                    ForEach(Array(Version.notes.enumerated()), id: \.element.id) { i, n in
-                        Divider().overlay(Theme.border)
-                        PatchNote(note: n, latest: i == 0)
-                    }
+                    Divider().overlay(Theme.border)
+                    Button { router.guide = true } label: { row("questionmark.circle", "How Teli works", "The one-page guide", chevron: true) }
+                        .buttonStyle(.plain)
+                    Divider().overlay(Theme.border)
+                    PatchNote(note: Version.notes[0], latest: true)
+                    Divider().overlay(Theme.border)
+                    earlier
                 }
             }
         }
@@ -118,6 +110,19 @@ struct SettingsView: View {
         } message: {
             Text("This erases \(resetSummary) from this device. It can’t be undone. Export a backup first if you might want them back.")
         }
+    }
+
+    /// Every release before this one, folded away until you ask.
+    private var earlier: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Version.notes.dropFirst()) { n in PatchNote(note: n, latest: false) }
+            }
+            .padding(.top, 6)
+        } label: {
+            Text("Earlier updates").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+        }
+        .padding(14)
     }
 
     private var resetSummary: String {
