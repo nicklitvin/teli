@@ -112,40 +112,9 @@ h1, h2, h3, p { margin: 0; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 
-/* Title cards: the art fills the card, text sits over a dark fade at the bottom. */
+/* Title cards in a page (Not interested). */
 .cards { display: grid; grid-template-columns: 1fr; gap: 12px; padding: 0 var(--gutter); }
 @media (min-width: 560px) { .cards { grid-template-columns: 1fr 1fr; } }
-.tcard {
-  position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 3 / 2;
-  border-radius: var(--r-lg); background: var(--bg-2);
-  box-shadow: 0 0 0 1px var(--border), 0 12px 32px rgba(0, 0, 0, 0.4);
-  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s;
-  animation: fadeIn 0.3s ease-out both;
-}
-.tcard:has(.tcard-hit:hover) { box-shadow: 0 0 0 1px var(--border-hi), 0 0 28px rgba(139, 123, 255, 0.25), 0 12px 32px rgba(0, 0, 0, 0.4); }
-.tcard:has(.tcard-hit:active) { transform: scale(0.985); }
-.tcard .poster-img { object-position: center 24%; }
-.tcard::after {
-  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(to top, rgba(4, 5, 14, 0.94), rgba(4, 5, 14, 0.6) 34%, transparent 64%),
-    linear-gradient(to bottom, rgba(4, 5, 14, 0.35), transparent 26%);
-}
-.tcard-hit { position: absolute; inset: 0; z-index: 2; border-radius: inherit; }
-.tcard-hit:focus-visible { outline-offset: -3px; }
-.tcard-actions { position: absolute; z-index: 3; top: 10px; right: 10px; display: flex; gap: 6px; }
-.tcard-info {
-  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; pointer-events: none;
-  display: flex; align-items: flex-end; gap: 12px; padding: 14px 14px 13px;
-}
-.tcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.tcard-title {
-  font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.12; letter-spacing: -0.01em; color: #fff;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.tcard-sub { font-size: 12.5px; color: rgba(232, 235, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tcard-tag { flex: none; display: flex; }
-.tcard .score { box-shadow: 0 0 0 3px rgba(5, 6, 15, 0.35), 0 0 20px color-mix(in srgb, var(--c) 60%, transparent); }
 
 .shelf {
   display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;

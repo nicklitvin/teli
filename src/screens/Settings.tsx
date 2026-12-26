@@ -1,6 +1,6 @@
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import type { Rating } from '../types';
-import { BY_ID } from '../lib/catalog';
+import { BY_ID, metaLine } from '../lib/catalog';
 import { VERDICTS, VERDICT_LABEL, countVerdicts, verdictSummary } from '../lib/rating';
 import { emptyData, parseBackup, pendingIds, ratedCount, useStore, type Data } from '../lib/store';
 import { track } from '../lib/track';
@@ -9,7 +9,8 @@ import { useNav } from '../nav';
 import {
   CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
 } from '../components/Icons';
-import { Cards, Confirm, Empty, Screen, TitleRow } from '../components/ui';
+import { Poster } from '../components/Poster';
+import { Cards, Confirm, Empty, Screen } from '../components/ui';
 
 type Pending = { kind: 'import'; data: Data; name: string } | { kind: 'reset' };
 
@@ -17,8 +18,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const DAY = 864e5;
 /**
- * Settings, opened over the Galaxy by the gear: your stats, backups (import and reset ask first),
- * hidden titles, the guide, and the version with what's new.
+ * Settings, opened over the Galaxy by the gear: backups (import and reset ask first), hidden titles,
+ * your stats, the guide, and the version with what's new.
  */
 export function Settings({ active, onBack }: { active: boolean; onBack: () => void }) {
   const { ratings } = useStore();
@@ -38,8 +39,7 @@ export function Settings({ active, onBack }: { active: boolean; onBack: () => vo
         <button className="icon-btn" aria-label="Back to the Galaxy" onClick={onBack}><ChevronLeft size={18} /></button>
         <h2>Settings</h2>
       </div>
-      <Stats rated={rated} />
-      <Options onHidden={() => { setHiddenPage(true); track('hidden_titles_open'); }} />
+      <Options stats={<Stats rated={rated} />} onHidden={() => { setHiddenPage(true); track('hidden_titles_open'); }} />
     </Screen>
   );
 }
@@ -140,6 +140,7 @@ function Bars({ rows }: { rows: [string, number][] }) {
 /** Titles you marked "Not interested", on a page of their own, each with a way back into your picks. */
 function HiddenTitles({ onBack }: { onBack: () => void }) {
   const { data, toggleDismissed } = useStore();
+  const nav = useNav();
   const hidden = [...data.dismissed].reverse().map((id) => BY_ID.get(id)).filter((t) => !!t);
   return (
     <>
@@ -153,8 +154,18 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
       {hidden.length ? (
         <Cards>
           {hidden.map((t) => (
-            <TitleRow key={t.id} t={t}
-              actions={<button className="secondary-btn small glass" onClick={() => { toggleDismissed(t.id); track('hide', { on: false, from: 'settings' }); }}>Show again</button>} />
+            <div key={t.id} className="sky-card title-card">
+              <button className="sky-card-main" onClick={() => nav.openDetail(t.id)} aria-label={`${t.title}: details`}><Poster t={t} size="md" /></button>
+              <div className="title-card-side">
+                <button className="sky-card-text" onClick={() => nav.openDetail(t.id)}>
+                  <strong>{t.title}</strong>
+                  <small>{metaLine(t)}</small>
+                </button>
+                <div className="sky-card-actions">
+                  <button className="secondary-btn small" onClick={() => { toggleDismissed(t.id); track('hide', { on: false, from: 'settings' }); }}>Show again</button>
+                </div>
+              </div>
+            </div>
           ))}
         </Cards>
       ) : (
@@ -164,8 +175,8 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Everything under the stats. */
-function Options({ onHidden }: { onHidden: () => void }) {
+/** Your data, your stats, and about. */
+function Options({ stats, onHidden }: { stats: ReactNode; onHidden: () => void }) {
   const { data, replace } = useStore();
   const nav = useNav();
   const toReview = pendingIds(data).length;
@@ -249,6 +260,9 @@ function Options({ onHidden }: { onHidden: () => void }) {
           {!note.error && <CheckIcon size={15} />} {note.text}
         </p>
       )}
+
+      <p className="panel-label">Your stats</p>
+      {stats}
 
       <p className="panel-label">About</p>
       <About />

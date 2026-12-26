@@ -15,9 +15,9 @@ final class NoAds {
     /// Ads are gone. Remembered between launches, so none flash up before the App Store answers.
     private(set) var owned = UserDefaults.standard.bool(forKey: NoAds.key)
     private(set) var product: Product?
-    /// The question is on screen.
-    var asking = false
 
+    /// Apple's payment screen is on its way or up, so another tap doesn't ask for a second one.
+    @ObservationIgnored private var buying = false
     @ObservationIgnored private var updates: Task<Void, Never>?
 
     func start() async {
@@ -34,18 +34,18 @@ final class NoAds {
         await load()
     }
 
-    /// Asks whether to remove ads, with the price if the App Store has it.
-    func ask(from place: String) {
+    /// Opens Apple's payment screen, which shows the price and asks you to confirm. Returns what to
+    /// tell you afterwards, if anything.
+    func buy(from place: String) async -> String? {
+        guard !buying else { return nil }
+        buying = true
+        defer { buying = false }
         Track.log("remove_ads_ask", ["from": place])
-        Task {
-            await load()
-            asking = true
+        await load()
+        guard let product else {
+            Track.log("remove_ads_result", ["value": "unavailable"])
+            return "The App Store can’t be reached right now"
         }
-    }
-
-    /// Buys it. Returns what to tell you, if anything.
-    func buy() async -> String? {
-        guard let product else { return nil }
         do {
             switch try await product.purchase() {
             case .success(.verified(let t)):

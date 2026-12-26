@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.19.2',
+    date: '2026-12-25',
+    items: [
+      'Settings: your stats have their own section, under your data',
+      'Not interested matches the cards in the rest of Teli',
+      'Remove ads goes straight to the payment screen (iPhone)',
+    ],
+  },
+  {
     version: '1.19.1',
     date: '2026-12-25',
     items: ['Saved shows only your saved titles on the map, the way Watched does'],

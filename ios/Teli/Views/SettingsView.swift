@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings, opened by the gear: your stats, backups (import and reset ask
-/// first), hidden titles, the guide, and the version with what's new.
+/// Settings, opened by the gear: backups (import and reset ask first), hidden
+/// titles, your stats, removing ads, the guide, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -17,8 +17,6 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                StatsView(rated: Array(store.ratings.values))
-                    .padding(.top, 8)
                 options
             }
             .padding(.horizontal, 16)
@@ -62,13 +60,16 @@ struct SettingsView: View {
                 Label(note, systemImage: "checkmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.verdict(.good)).padding(.horizontal, 4)
             }
 
+            label("Your stats")
+            StatsView(rated: Array(store.ratings.values))
+
             label("Ads")
             group {
                 VStack(spacing: 0) {
                     if noAds.owned {
                         row("checkmark.circle", "Ads removed", "Thank you for supporting Teli")
                     } else {
-                        Button { noAds.ask(from: "settings") } label: {
+                        Button { Task { if let said = await noAds.buy(from: "settings") { router.notify(said) } } } label: {
                             row("nosign", "Remove ads", noAds.product.map { "\($0.displayPrice), one time" } ?? "One-time purchase", chevron: true)
                         }
                         Divider().overlay(Theme.border)
@@ -221,34 +222,58 @@ private struct PatchNote: View {
 /// Route to the list of titles you marked not interested.
 struct HiddenTitles: Hashable {}
 
+/// Titles you marked not interested, newest first, on cards like the ones in the row.
 struct HiddenTitlesView: View {
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
 
     var body: some View {
-        List {
-            if store.data.dismissed.isEmpty {
-                Text("Nothing hidden. Titles you mark Not interested show up here.").foregroundStyle(Theme.text2)
-            }
-            ForEach(store.data.dismissed, id: \.self) { id in
-                if let t = Catalog.shared[id] {
-                    HStack {
-                        PosterView(title: t, px: 120, showTitle: false).frame(width: 40, height: 60).clipShape(RoundedRectangle(cornerRadius: 6))
-                        VStack(alignment: .leading) {
-                            Text(t.title).font(.system(size: 15, weight: .semibold))
-                            Text(t.metaLine).font(.system(size: 12)).foregroundStyle(Theme.text2)
-                        }
-                        Spacer()
-                        Button("Show again") {
-                            store.toggleDismissed(id)
-                            Track.log("hide", ["on": false, "from": "settings"])
-                        }.font(.system(size: 13, weight: .semibold))
-                    }
+        let hidden: [Title] = store.data.dismissed.reversed().compactMap { Catalog.shared[$0] }
+        ScrollView {
+            if hidden.isEmpty {
+                EmptyState(icon: "eye.slash", title: "Nothing hidden", message: "Titles you mark Not interested land here.")
+            } else {
+                LazyVStack(spacing: 10) {
+                    ForEach(hidden) { t in card(t) }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .frame(maxWidth: .infinity)
+        .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Not interested")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.bg, for: .navigationBar)
         .onAppear { Track.log("hidden_titles_open") }
+    }
+
+    private func card(_ t: Title) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18)
+        return HStack(spacing: 14) {
+            PosterView(title: t, px: 250, showTitle: false)
+                .frame(width: 74, height: 110).clipShape(RoundedRectangle(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).font(.system(size: 16, weight: .bold)).lineLimit(2)
+                Text(t.metaLine).font(.system(size: 12.5)).foregroundStyle(Theme.text2).lineLimit(1)
+                Spacer(minLength: 4)
+                Button {
+                    withAnimation(.snappy) { store.toggleDismissed(t.id) }
+                    Track.log("hide", ["on": false, "from": "settings"])
+                } label: {
+                    Text("Show again").font(.system(size: 14, weight: .bold))
+                        .padding(.horizontal, 18).frame(height: 38)
+                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .frame(height: 134)
+        .background(shape.fill(Theme.surface))
+        .overlay(shape.strokeBorder(Theme.border))
+        .contentShape(shape)
+        .onTapGesture { router.open(t.id) }
     }
 }

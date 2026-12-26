@@ -59,7 +59,6 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        @Bindable var noAds = noAds
         GalaxyView()
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $router.rating) { item in
@@ -92,19 +91,6 @@ struct RootView: View {
                             "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
             } else if now == .background {
                 Track.close()
-            }
-        }
-        .alert("Remove ads?", isPresented: $noAds.asking) {
-            if noAds.product != nil {
-                Button("Remove ads") { Task { if let said = await noAds.buy() { router.notify(said) } } }
-            }
-            Button("Restore purchase") { Task { router.notify(await noAds.restore()) } }
-            Button("Not now", role: .cancel) { Track.log("remove_ads_result", ["value": "not now"]) }
-        } message: {
-            if let product = noAds.product {
-                Text("Get Teli without ads for \(product.displayPrice). You pay once and it’s yours for good.")
-            } else {
-                Text("The App Store can’t be reached right now. Try again in a bit.")
             }
         }
         .overlay(alignment: .top) {

@@ -9,6 +9,8 @@ struct StatsView: View {
         let done = rated.filter { $0.review.pending != true }
         if done.isEmpty {
             EmptyState(icon: "chart.bar", title: "No stats yet", message: "Rate a few titles to see your stats.")
+                .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
         } else {
             VStack(spacing: 14) {
                 let month = Date().addingTimeInterval(-30 * 86400)
@@ -59,6 +61,7 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
     }
 
     private func card<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -68,6 +71,7 @@ struct StatsView: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
     }
 
     /// Plain bars, longest first, with nothing behind them.

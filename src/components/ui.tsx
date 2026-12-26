@@ -1,10 +1,9 @@
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { Title } from '../types';
-import { metaLine } from '../lib/catalog';
 import { useStore } from '../lib/store';
 import { useNav } from '../nav';
-import { Poster, VerdictBadge } from './Poster';
+import { Poster } from './Poster';
 
 /**
  * A page's scroll container. There's no top bar: content starts under the status bar.
@@ -72,38 +71,6 @@ export function SectionHeader({ title, subtitle, action }: { title: string; subt
         {subtitle && <p>{subtitle}</p>}
       </div>
       {action}
-    </div>
-  );
-}
-
-/**
- * A title as a wide image card: the art fills it and the name, a line of detail and your verdict
- * sit over the bottom. `accessory` replaces the verdict; `actions` are buttons in the top corner.
- */
-export function TitleRow({ t, detail, accessory, actions, readOnly }: {
-  t: Title;
-  detail?: ReactNode;
-  accessory?: ReactNode;
-  actions?: ReactNode;
-  /** Not a link to the title page (e.g. inside a sheet). */
-  readOnly?: boolean;
-}) {
-  const { ratings } = useStore();
-  const nav = useNav();
-  const r = ratings.get(t.id);
-  const tag = accessory ?? (r ? <VerdictBadge rating={r} size="lg" /> : null);
-  return (
-    <div className="tcard">
-      <Poster t={t} size="fill" cover />
-      {!readOnly && <button className="tcard-hit" onClick={() => nav.openDetail(t.id)} aria-label={`${t.title}, ${t.year}`} />}
-      {actions && <span className="tcard-actions">{actions}</span>}
-      <span className="tcard-info">
-        <span className="tcard-text">
-          <span className="tcard-title">{t.title}</span>
-          <span className="tcard-sub">{detail ?? metaLine(t)}</span>
-        </span>
-        {tag && <span className="tcard-tag">{tag}</span>}
-      </span>
     </div>
   );
 }

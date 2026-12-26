@@ -1305,7 +1305,7 @@ struct GalaxyView: View {
 
     /// Beside the ad's "Ad" label, over nothing of Google's: a tap here isn't a tap on the ad.
     private var removeAds: some View {
-        Button { noAds.ask(from: "ad") } label: {
+        Button { Task { if let said = await noAds.buy(from: "ad") { router.notify(said) } } } label: {
             HStack(spacing: 4) {
                 Text("Remove ads")
                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
