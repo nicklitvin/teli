@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings, opened by the gear: backups (import and reset ask first), hidden
-/// titles, your stats, removing ads, the guide, and the version with what's new.
+/// Settings, opened by the gear: your stats and hidden titles (each on a page of
+/// its own), backups (import and reset ask first), removing ads, the guide, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -33,6 +33,10 @@ struct SettingsView: View {
             label("Your data")
             group {
                 VStack(spacing: 0) {
+                    NavigationLink(value: Stats()) {
+                        row("chart.bar", "Your stats", rated == 0 ? "Nothing rated yet" : "\(rated) title\(rated == 1 ? "" : "s") rated", chevron: true)
+                    }
+                    Divider().overlay(Theme.border)
                     if let next = store.pendingIds.first {
                         Button { router.rate(next) } label: {
                             row("arrow.clockwise", "\(store.pendingIds.count) to review", "Carried over from the old rankings", chevron: true)
@@ -59,9 +63,6 @@ struct SettingsView: View {
             if let note {
                 Label(note, systemImage: "checkmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.verdict(.good)).padding(.horizontal, 4)
             }
-
-            label("Your stats")
-            StatsView(rated: Array(store.ratings.values))
 
             label("Ads")
             group {
@@ -162,6 +163,9 @@ struct SettingsView: View {
         return parts.count == 1 ? parts[0] : parts.dropLast().joined(separator: ", ") + " and " + parts.last!
     }
 
+    /// How many the stats page counts: everything but titles still to review.
+    private var rated: Int { store.ratings.values.filter { $0.review.pending != true }.count }
+
     private func prepareExport() { exportURL = try? store.exportFile() }
 
     private func label(_ s: String) -> some View {
@@ -216,6 +220,28 @@ private struct PatchNote: View {
         }
         .padding(14)
         .onAppear { open = latest }
+    }
+}
+
+/// Route to your stats.
+struct Stats: Hashable {}
+
+/// Your stats, on a page of their own.
+struct StatsPage: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ScrollView {
+            StatsView(rated: Array(store.ratings.values))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Your stats")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.bg, for: .navigationBar)
+        .onAppear { Track.log("stats_open") }
     }
 }
 

@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.19.3',
+    date: '2026-12-25',
+    items: ['Your stats is now the first row in Settings and opens a page of its own'],
+  },
+  {
     version: '1.19.2',
     date: '2026-12-25',
     items: [

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ChangeEvent } from 'react';
 import type { Rating } from '../types';
 import { BY_ID, metaLine } from '../lib/catalog';
 import { VERDICTS, VERDICT_LABEL, countVerdicts, verdictSummary } from '../lib/rating';
@@ -7,7 +7,7 @@ import { track } from '../lib/track';
 import { NOTES, VERSION } from '../lib/version';
 import { useNav } from '../nav';
 import {
-  CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
+  ChartIcon, CheckIcon, ChevronLeft, ChevronRight, DownloadIcon, EyeSlashIcon, HelpIcon, RefreshIcon, SparklesIcon, TrashIcon, UploadIcon,
 } from '../components/Icons';
 import { Poster } from '../components/Poster';
 import { Cards, Confirm, Empty, Screen } from '../components/ui';
@@ -18,18 +18,29 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const DAY = 864e5;
 /**
- * Settings, opened over the Galaxy by the gear: backups (import and reset ask first), hidden titles,
- * your stats, the guide, and the version with what's new.
+ * Settings, opened over the Galaxy by the gear: your stats and hidden titles (each on a page of its
+ * own), backups (import and reset ask first), the guide, and the version with what's new.
  */
 export function Settings({ active, onBack }: { active: boolean; onBack: () => void }) {
   const { ratings } = useStore();
-  const [hiddenPage, setHiddenPage] = useState(false);
+  const [page, setPage] = useState<'stats' | 'hidden' | null>(null);
   const rated = useMemo(() => [...ratings.values()], [ratings]);
 
-  if (hiddenPage) {
+  if (page === 'stats') {
     return (
-      <Screen title="Not interested" active={active} className="settings-page">
-        <HiddenTitles onBack={() => setHiddenPage(false)} />
+      <Screen key="stats" title="Your stats" active={active} className="settings-page">
+        <div className="subpage-head">
+          <button className="icon-btn" onClick={() => setPage(null)} aria-label="Back to settings"><ChevronLeft size={18} /></button>
+          <h2>Your stats</h2>
+        </div>
+        {rated.length ? <Stats rated={rated} /> : <Empty icon={<ChartIcon size={30} />} title="No stats yet" body="Rate a few titles to see your stats." />}
+      </Screen>
+    );
+  }
+  if (page === 'hidden') {
+    return (
+      <Screen key="hidden" title="Not interested" active={active} className="settings-page">
+        <HiddenTitles onBack={() => setPage(null)} />
       </Screen>
     );
   }
@@ -39,7 +50,9 @@ export function Settings({ active, onBack }: { active: boolean; onBack: () => vo
         <button className="icon-btn" aria-label="Back to the Galaxy" onClick={onBack}><ChevronLeft size={18} /></button>
         <h2>Settings</h2>
       </div>
-      <Options stats={<Stats rated={rated} />} onHidden={() => { setHiddenPage(true); track('hidden_titles_open'); }} />
+      <Options rated={rated.length}
+        onStats={() => { setPage('stats'); track('stats_open'); }}
+        onHidden={() => { setPage('hidden'); track('hidden_titles_open'); }} />
     </Screen>
   );
 }
@@ -56,7 +69,6 @@ function top(keys: string[], n = 3) {
  * good / ok / bad split as a ring, ratings per day over the last 30 days, and top genres and tags as bars.
  */
 function Stats({ rated }: { rated: Rating[] }) {
-  if (!rated.length) return <div className="stats-panel"><p className="stats-empty">Rate a few titles to see your stats.</p></div>;
   const done = rated.filter((r) => !r.pending);
   const n = countVerdicts(done);
   const today = new Date().setHours(0, 0, 0, 0);
@@ -175,8 +187,8 @@ function HiddenTitles({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Your data, your stats, and about. */
-function Options({ stats, onHidden }: { stats: ReactNode; onHidden: () => void }) {
+/** Your data, and about. */
+function Options({ rated, onStats, onHidden }: { rated: number; onStats: () => void; onHidden: () => void }) {
   const { data, replace } = useStore();
   const nav = useNav();
   const toReview = pendingIds(data).length;
@@ -229,6 +241,11 @@ function Options({ stats, onHidden }: { stats: ReactNode; onHidden: () => void }
     <div className="settings-panel">
       <p className="panel-label">Your data</p>
       <div className="list settings">
+        <button className="setting" onClick={onStats}>
+          <ChartIcon size={18} />
+          <span><strong>Your stats</strong><small>{rated ? `${plural(rated, 'title')} rated` : 'Nothing rated yet'}</small></span>
+          <ChevronRight size={16} className="setting-go" />
+        </button>
         {toReview > 0 && (
           <button className="setting" onClick={() => nav.openReview()}>
             <RefreshIcon size={18} />
@@ -260,9 +277,6 @@ function Options({ stats, onHidden }: { stats: ReactNode; onHidden: () => void }
           {!note.error && <CheckIcon size={15} />} {note.text}
         </p>
       )}
-
-      <p className="panel-label">Your stats</p>
-      {stats}
 
       <p className="panel-label">About</p>
       <About />

@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.19.3", date: "2026-12-25", items: [
+            "Your stats is now the first row in Settings and opens a page of its own",
+        ]),
         Note(version: "1.19.2", date: "2026-12-25", items: [
             "Settings: your stats have their own section, under your data",
             "Not interested matches the cards in the rest of Teli",

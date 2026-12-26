@@ -9,8 +9,6 @@ struct StatsView: View {
         let done = rated.filter { $0.review.pending != true }
         if done.isEmpty {
             EmptyState(icon: "chart.bar", title: "No stats yet", message: "Rate a few titles to see your stats.")
-                .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
         } else {
             VStack(spacing: 14) {
                 let month = Date().addingTimeInterval(-30 * 86400)

@@ -191,6 +191,7 @@ struct GalaxyView: View {
                 .background(RadialGradient(colors: [Color(hex: 0x0B0D24), Color(hex: 0x04050E)], center: .center, startRadius: 0, endRadius: 600).ignoresSafeArea())
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Router.Page.self) { _ in SettingsView() }
+                .navigationDestination(for: Stats.self) { _ in StatsPage() }
                 .navigationDestination(for: HiddenTitles.self) { _ in HiddenTitlesView() }
                 .sheet(isPresented: $showFilters) {
                     filters
