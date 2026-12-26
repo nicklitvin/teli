@@ -45,9 +45,9 @@ export function Segmented<T extends string>({ value, options, onChange }: {
   );
 }
 
-/** A choice in the filters: an icon (or a dot in `color`), its name and maybe a hint, outlined in white while it's on. */
+/** A choice in the filters: an icon (in `color`, if given), its name and maybe a hint, outlined in white while it's on. */
 export function Tile({ icon, color, label, hint, on, onClick, radio }: {
-  icon?: ReactNode;
+  icon: ReactNode;
   color?: string;
   label: string;
   hint?: string;
@@ -59,7 +59,7 @@ export function Tile({ icon, color, label, hint, on, onClick, radio }: {
   return (
     <button className={`tile ${on ? 'on' : ''}`} onClick={onClick} style={color ? { ['--c' as string]: color } : undefined}
       {...(radio ? { role: 'radio', 'aria-checked': on } : { 'aria-pressed': on })}>
-      {icon ?? <i />}<strong>{label}</strong>{hint && <small>{hint}</small>}
+      {icon}<strong>{label}</strong>{hint && <small>{hint}</small>}
     </button>
   );
 }

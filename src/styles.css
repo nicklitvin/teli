@@ -446,9 +446,7 @@ h1, h2, h3, p { margin: 0; }
 .tile.on, .pick.on { background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 0 0 2px #fff; }
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 13px 12px; border-radius: 18px; }
 .tile svg { margin-bottom: 8px; color: var(--c, var(--accent-text)); }
-.tile i { width: 12px; height: 12px; margin-bottom: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); }
 .tile strong { font-size: 15px; font-weight: 650; white-space: nowrap; }
-.filter-scroll .tile { width: 118px; }
 .pick { height: 44px; padding: 0 16px; border-radius: 14px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
 .filters small { font-size: 12.5px; line-height: 1.35; font-weight: 400; color: var(--text-2); }
 .filters-foot { flex: none; padding: 12px var(--pad) max(16px, var(--safe-bottom)); border-top: 1px solid rgba(255, 255, 255, 0.07); }
@@ -505,13 +503,6 @@ h1, h2, h3, p { margin: 0; }
 .deck-add b { color: var(--accent-text); font-weight: 600; }
 .deck-add svg { color: var(--accent-text); flex: none; }
 .zoom-ctl { touch-action: none; user-select: none; -webkit-user-select: none; }
-.zoom-tip {
-  position: absolute; right: 0; bottom: calc(100% + 10px); width: max-content; padding: 10px 14px; border-radius: 14px; pointer-events: none;
-  background: #fff; color: #3b3d55; font-size: 13px; font-weight: 500; line-height: 1.4; text-align: left;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: fadeIn 0.2s;
-}
-.zoom-tip strong { display: block; color: var(--on-glow); font-weight: 700; }
-.zoom-tip::after { content: ''; position: absolute; right: 18px; bottom: -5px; width: 12px; height: 12px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
 .sky-card {
   padding: 10px; border-radius: var(--r-lg); background: rgba(10, 12, 30, 0.88); border: 1px solid var(--border-hi);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); animation: fadeIn 0.2s;

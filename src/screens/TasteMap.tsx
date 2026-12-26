@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MediaType, Title } from '../types';
-import { BY_ID, CATALOG, GENRE_COLORS, ORDER, metaLine } from '../lib/catalog';
+import { BY_ID, CATALOG, ORDER, metaLine } from '../lib/catalog';
 import { NO_FILTER, byVerdict, filtering, passes, type ReviewFilter } from '../lib/rating';
 import { useAds } from '../lib/ads';
 import { useDeal, type Mode } from '../lib/deal';
@@ -433,30 +433,6 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                   ))}
                 </div>
               </section>
-              {DIMS.map(({ value, label }) => {
-                const n = picks[value].length;
-                return (
-                  <section key={value} aria-label={label}>
-                    <h3>{label}{n > 0 && <b>{n}</b>}</h3>
-                    <div className="filter-scroll">
-                      {rows(value === 'decades' ? DECADES : UNIVERSE[value], value === 'decades' ? 1 : 2).map((row, r) => (
-                        <div key={r}>
-                          {row.map((k) => {
-                            const on = picks[value].includes(k);
-                            return value === 'genres' ? (
-                              <Tile key={k} color={GENRE_COLORS[k]} label={k} on={on} onClick={() => togglePick(value, k)} />
-                            ) : (
-                              <button key={k} aria-pressed={on} className={`pick ${on ? 'on' : ''}`} onClick={() => togglePick(value, k)}>
-                                {value === 'themes' ? themeName(k) : k}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                );
-              })}
               <section aria-label="Map">
                 <h3>Map</h3>
                 <div className="tiles">
@@ -469,6 +445,28 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                     }} />
                 </div>
               </section>
+              {DIMS.map(({ value, label }) => {
+                const n = picks[value].length;
+                return (
+                  <section key={value} aria-label={label}>
+                    <h3>{label}{n > 0 && <b>{n}</b>}</h3>
+                    <div className="filter-scroll">
+                      {rows(value === 'decades' ? DECADES : UNIVERSE[value], value === 'decades' ? 1 : 2).map((row, r) => (
+                        <div key={r}>
+                          {row.map((k) => {
+                            const on = picks[value].includes(k);
+                            return (
+                              <button key={k} aria-pressed={on} className={`pick ${on ? 'on' : ''}`} onClick={() => togglePick(value, k)}>
+                                {value === 'themes' ? themeName(k) : k}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
             <footer className="filters-foot">
               <button onClick={closeFilters} aria-live="polite">{items.length ? `Show ${count} ${kind}${!(own && !typed) && items.length > 1 ? 's' : ''}` : 'No matches'}</button>

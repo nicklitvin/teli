@@ -111,9 +111,6 @@ struct GalaxyView: View {
     @State private var pinchLast: CGFloat = 1
     /// How far the zoom control has been dragged so far, while it's being dragged.
     @State private var zoomDrag: CGFloat?
-    /// How to use the zoom button, shown for a moment after a tap on it.
-    @State private var zoomTip = false
-    @State private var zoomTipOff: Task<Void, Never>?
     @State private var zoomTapped = Date.distantPast
     @State private var mapSize: CGSize = .zero
     @State private var targets = Targets()
@@ -463,8 +460,8 @@ struct GalaxyView: View {
     }
 
     /// Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map),
-    /// or slide on it: up or right to zoom in, down or left to zoom out. A tap says so in a tooltip,
-    /// and a double tap goes straight back out to the whole map.
+    /// or slide on it: up or right to zoom in, down or left to zoom out. A double tap
+    /// goes straight back out to the whole map.
     private func zoomControl(size: CGSize) -> some View {
         // The sign says what a tap does.
         let out = cam.fit > 0 && cam.s >= cam.fit * 100
@@ -475,14 +472,10 @@ struct GalaxyView: View {
             .background(Circle().fill(.regularMaterial))
             .overlay(Circle().strokeBorder(zoomDrag == nil ? Theme.border : Theme.accent, lineWidth: zoomDrag == nil ? 1 : 1.5))
             .contentShape(Circle())
-            .overlay(alignment: .bottomTrailing) {
-                if zoomTip { zoomTooltip }
-            }
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { v in
                     if zoomDrag == nil && hypot(v.translation.width, v.translation.height) < 5 { return }
-                    if zoomTip { hideZoomTip() }
                     grab()
                     hop = nil
                     if !moving { moving = true }
@@ -519,35 +512,6 @@ struct GalaxyView: View {
         let twice = now.timeIntervalSince(zoomTapped) < 0.3
         zoomTapped = now
         if twice || cam.s >= cam.fit * 100 { focus = nil; flyHome(size) } else { stepZoom(2, size: size) }
-        withAnimation(.easeOut(duration: 0.2)) { zoomTip = true }
-        zoomTipOff?.cancel()
-        zoomTipOff = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { hideZoomTip() }
-        }
-    }
-
-    private func hideZoomTip() {
-        zoomTipOff?.cancel()
-        withAnimation(.easeOut(duration: 0.2)) { zoomTip = false }
-    }
-
-    private var zoomTooltip: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Slide to zoom").fontWeight(.bold).foregroundStyle(Theme.onGlow)
-            Text("Up or right: in")
-            Text("Down or left: out")
-            Text("Double-tap: whole map")
-        }
-        .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(Theme.onGlow.opacity(0.75))
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
-        .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
-        .fixedSize()
-        .offset(y: -58)
-        .allowsHitTesting(false)
-        .transition(.opacity)
     }
 
     /// The first layout can come with no size yet; fit the map once it has one, or it stays blank.
@@ -1420,11 +1384,11 @@ struct GalaxyView: View {
                         }
                         .padding(.horizontal, 20)
                     }
-                    genreSection
+                    mapSection
+                    pillSection(.genres, rows: 2)
                     pillSection(.decades, rows: 1)
                     pillSection(.themes, rows: 2)
                     pillSection(.creators, rows: 2)
-                    mapSection
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 28)
@@ -1521,19 +1485,6 @@ struct GalaxyView: View {
         .scrollIndicators(.hidden)
     }
 
-    private var genreSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("Genres", count: picks[.genres]?.count ?? 0)
-            sideways(universe(.genres), rows: 2) { g in genreTile(g) }
-        }
-    }
-
-    private func genreTile(_ g: String) -> some View {
-        tile(g, tint: Catalog.color(forGenre: g), on: picks[.genres]?.contains(g) ?? false) { togglePick(.genres, g) }
-            .frame(width: 122)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func pillSection(_ d: Dimension, rows n: Int) -> some View {
         // Newest decade first.
         let keys: [String] = d == .decades ? Array(universe(d).reversed()) : universe(d)
@@ -1579,14 +1530,15 @@ struct GalaxyView: View {
         }
     }
 
-    /// A choice in the filters: an icon (or, without one, a dot in `tint`), its name and maybe a hint.
-    private func tile(_ label: String, icon: String? = nil, hint: String? = nil, tint: Color = Theme.accentText,
+    /// A choice in the filters: an icon, its name and maybe a hint.
+    private func tile(_ label: String, icon: String, hint: String? = nil, tint: Color = Theme.accentText,
                       on: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.snappy(duration: 0.2)) { action() }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                tileMark(icon, tint: tint).frame(height: 22).padding(.bottom, 6)
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+                    .frame(height: 22).padding(.bottom, 6)
                 Text(label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
                 if let hint { Text(hint).font(.system(size: 12.5)).foregroundStyle(Theme.text2) }
             }
@@ -1603,14 +1555,6 @@ struct GalaxyView: View {
     private func tileRow<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 8) { content() }
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private func tileMark(_ icon: String?, tint: Color) -> some View {
-        if let icon {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
-        } else {
-            Circle().fill(tint).frame(width: 12, height: 12).shadow(color: tint, radius: 6)
-        }
     }
 
     /// What the cards are.

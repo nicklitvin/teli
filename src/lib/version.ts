@@ -1,6 +1,15 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.17.1',
+    date: '2026-12-25',
+    items: [
+      'Names and posters sit higher in the filters, right under type',
+      'Genres in the filters look like the decades, themes and creators',
+      'No more tooltip when you tap the zoom button',
+    ],
+  },
+  {
     version: '1.17.0',
     date: '2026-12-25',
     items: ['Now and then the row of cards has an ad: just swipe past it'],

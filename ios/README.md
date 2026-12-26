@@ -38,7 +38,7 @@ in the target's Copy Bundle Resources.
 | `Models/Version.swift` | Version number and patch notes (keep in step with `src/lib/version.ts`) |
 | `Views/AddTitleView.swift` | Add a title Teli doesn't have |
 | `Models/Ads.swift`, `Views/AdCard.swift` | Google AdMob native ads, one after every two cards in the row. TestFlight builds show Google's test ads; App Store installs use Teli's own AdMob app ID and native ad unit, set in `project.yml` |
-| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters, zoom and the settings gear. The filter sheet holds For you / Discover / Watched / Saved, sort and rating, type, genres, decades, themes, creators, names and posters |
+| `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters, zoom and the settings gear. The filter sheet holds For you / Discover / Watched / Saved, sort and rating, type, names and posters, genres, decades, themes and creators |
 | `Views/StatsView.swift` | Your stats (Swift Charts), shown on top of Settings |
 | `Views/SettingsView.swift` | Your stats, hidden titles, export / import / reset (each confirmed), version and notes |
 | `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |

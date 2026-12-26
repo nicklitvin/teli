@@ -761,26 +761,20 @@ export function SkyMap({ ratings, seen, watch, highlight, selected, onPick, onHo
 
 /**
  * Zoom without pinching: tap to zoom in (all the way in, a tap goes back out to the whole map), or
- * slide on it: up or right to zoom in, down or left to zoom out. A tap says so in a tooltip, and a
- * double tap goes straight back out to the whole map.
+ * slide on it: up or right to zoom in, down or left to zoom out. A double tap goes
+ * straight back out to the whole map.
  */
 export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out: boolean }) {
   const drag = useRef<{ id: number; x: number; y: number; at: number; moved: boolean } | null>(null);
   // A drag shouldn't also count as a tap.
   const dragged = useRef(false);
   const [on, setOn] = useState(false);
-  const [tip, setTip] = useState(false);
-  const hide = useRef(0);
   const tapped = useRef(-Infinity);
-  useEffect(() => () => clearTimeout(hide.current), []);
   const tap = () => {
     const now = performance.now();
     if (now - tapped.current < 300) zoom.current?.home();
     else zoom.current?.tap();
     tapped.current = now;
-    setTip(true);
-    clearTimeout(hide.current);
-    hide.current = window.setTimeout(() => setTip(false), 3000);
   };
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
@@ -794,7 +788,6 @@ export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
       d.moved = dragged.current = true;
       setOn(true);
-      setTip(false);
     }
     // Up and right both zoom in.
     const at = e.clientX - d.x - (e.clientY - d.y);
@@ -820,7 +813,6 @@ export function ZoomControl({ zoom, out }: { zoom: RefObject<Zoomer | null>; out
         zoom.current?.step(e.key === 'ArrowUp' ? 1.8 : 1 / 1.8);
       }}>
       <ZoomIcon out={out} size={21} strokeWidth={2.1} />
-      {tip && <span className="zoom-tip" role="status"><strong>Slide to zoom</strong>Up or right: in<br />Down or left: out<br />Double-tap: whole map</span>}
     </button>
   );
 }

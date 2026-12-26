@@ -10,6 +10,11 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.17.1", date: "2026-12-25", items: [
+            "Names and posters sit higher in the filters, right under type",
+            "Genres in the filters look like the decades, themes and creators",
+            "No more tooltip when you tap the zoom button",
+        ]),
         Note(version: "1.17.0", date: "2026-12-25", items: [
             "Now and then the row of cards has an ad: just swipe past it",
         ]),
