@@ -1380,9 +1380,11 @@ struct GalaxyView: View {
         HStack(spacing: 8) {
             searchField
             filterButton
-            if sky.isReady { zoomControl(size: size) }
-            // Steps aside while you search, to leave room for what you type.
-            if query.isEmpty { settingsButton }
+            // These step aside while you search, to leave room for what you type.
+            if query.isEmpty {
+                if sky.isReady { zoomControl(size: size) }
+                settingsButton
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)

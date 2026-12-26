@@ -414,8 +414,8 @@ export function TasteMap({ active, onSettings }: { active: boolean; onSettings: 
                   <FilterIcon size={19} />
                   {filterCount > 0 && <b>{filterCount}</b>}
                 </button>
-                {HAS_MAP && <ZoomControl zoom={zoomer} out={zoomedIn} />}
-                {/* Steps aside while you search, to leave room for what you type. */}
+                {/* These step aside while you search, to leave room for what you type. */}
+                {HAS_MAP && !query && <ZoomControl zoom={zoomer} out={zoomedIn} />}
                 {!query && <button className="dock-btn" onClick={onSettings} aria-label="Settings"><GearIcon size={20} /></button>}
               </>
             )} />
