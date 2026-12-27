@@ -1,0 +1,1 @@
+series,filmes assistidos,lista de filmes,tracker,watchlist,cinema,notas,recomendação,tv,resenha

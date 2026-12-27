@@ -1,0 +1,1 @@
+peliculas vistas,calificar,puntuar,seguimiento,watchlist,diario,cine,lista,recomendaciones,tracker

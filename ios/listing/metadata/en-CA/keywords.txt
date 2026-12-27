@@ -1,0 +1,1 @@
+film,watchlist,diary,series,recommendations,rating,review,cinema,list,log,discover,next,galaxy

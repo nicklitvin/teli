@@ -12,6 +12,8 @@ on:
     paths:
       - 'ios/listing/metadata/**'
       - 'ios/listing/screenshots/**'
+      - 'ios/listing/captions/**'
+      - 'ios/listing/localize.mjs'
       - 'ios/listing/age_rating.json'
       - 'ios/fastlane/**'
       - '.github/workflows/app-store.yml'
@@ -33,13 +35,24 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       LANE: ${{ inputs.action || (github.ref == 'refs/heads/main' && 'listing' || 'status') }}
       FASTLANE_SKIP_UPDATE_CHECK: '1'
       FASTLANE_OPT_OUT_USAGE: '1'
     steps:
       - uses: actions/checkout@v5
+      # The other languages' screenshots: the English ones with captions from ios/listing/captions.
+      - name: Draw the translated screenshots
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk
+          npm ci --ignore-scripts
+          npm install --no-save --prefix build/pw playwright-core
+          node ios/listing/localize.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: listing-screenshots
+          path: ios/listing/screenshots
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'

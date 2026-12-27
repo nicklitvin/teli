@@ -1,0 +1,26 @@
+{
+  "1_galaxy": [
+    "Tus gustos, en un mapa",
+    "30,000 películas y series en una galaxia"
+  ],
+  "2_picks": [
+    "Descubre qué ver después",
+    "Sugerencias según tus calificaciones"
+  ],
+  "3_rate": [
+    "Califica en segundos",
+    "Buena, regular, mala o sin terminar"
+  ],
+  "4_watched": [
+    "Recuerda todo lo que ves",
+    "Con una nota de lo que te marcó"
+  ],
+  "5_filters": [
+    "Elige el ambiente",
+    "Géneros, décadas, temas y creadores"
+  ],
+  "6_stats": [
+    "Conoce tus hábitos",
+    "Géneros favoritos y últimos 30 días"
+  ]
+}

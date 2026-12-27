@@ -1,0 +1,26 @@
+{
+  "1_galaxy": [
+    "Dein Geschmack als Karte",
+    "30.000 Filme und Serien in einer Galaxie"
+  ],
+  "2_picks": [
+    "Finde, was du als Nächstes schaust",
+    "Vorschläge nach deinen Bewertungen"
+  ],
+  "3_rate": [
+    "In Sekunden bewertet",
+    "Gut, okay, schlecht oder abgebrochen"
+  ],
+  "4_watched": [
+    "Alles Gesehene im Blick",
+    "Mit Notiz, was hängen geblieben ist"
+  ],
+  "5_filters": [
+    "Wähle die Stimmung",
+    "Genres, Jahrzehnte, Themen und mehr mischen"
+  ],
+  "6_stats": [
+    "Deine Gewohnheiten",
+    "Top-Genres, Urteile und die letzten 30 Tage"
+  ]
+}

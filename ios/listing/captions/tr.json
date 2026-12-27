@@ -1,0 +1,26 @@
+{
+  "1_galaxy": [
+    "Zevkin bir haritada",
+    "Bir galakside 30.000 film ve dizi"
+  ],
+  "2_picks": [
+    "Sırada ne izlesen?",
+    "Puanlarına göre öneriler"
+  ],
+  "3_rate": [
+    "Saniyeler içinde puanla",
+    "İyi, idare eder, kötü ya da yarım kaldı"
+  ],
+  "4_watched": [
+    "İzlediklerini unutma",
+    "Aklında kalanı not et"
+  ],
+  "5_filters": [
+    "Havana göre seç",
+    "Tür, dönem, tema ve yaratıcılar"
+  ],
+  "6_stats": [
+    "Alışkanlıklarını gör",
+    "Favori türler ve son 30 gün"
+  ]
+}
