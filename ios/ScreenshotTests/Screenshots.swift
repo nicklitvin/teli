@@ -128,8 +128,14 @@ final class Screenshots: XCTestCase {
         let yes = app.buttons["Yes, I like it"]
         XCTAssertTrue(yes.waitForExistence(timeout: 40))
         yes.tap()
-        sleep(4)
-        try shoot("review-apple")  // Apple's own pop-up
+        // Apple's own pop-up is drawn by the system: it may count as the app's or as the Home Screen's.
+        let apple = [app!, XCUIApplication(bundleIdentifier: "com.apple.springboard")].map { $0.buttons["Not Now"] }
+        let end = Date().addingTimeInterval(40)
+        while !apple.contains(where: \.exists), Date() < end { sleep(1) }
+        sleep(1)
+        try shoot("review-apple")
+        if !apple.contains(where: \.exists) { print("NO RATING", app.debugDescription) }
+        XCTAssertTrue(apple.contains(where: \.exists), "Apple's rating didn't come up")
     }
 
     func testReviewStaysAway() throws {
