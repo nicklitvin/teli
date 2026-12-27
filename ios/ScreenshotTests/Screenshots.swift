@@ -95,7 +95,8 @@ final class Screenshots: XCTestCase {
         app.terminate()
         let now = Date().timeIntervalSinceReferenceDate
         let timing = "{\"firstUse\":\(now - 30 * 86_400),\"ratings\":\(ratings),\"readyAt\":\(now),\"asks\":0,\"isDone\":false}"
-        app.launchArguments = seen + ["-teli.review", timing]
+        // In quotes: a launch value that starts with a brace would arrive as a dictionary, not as text.
+        app.launchArguments = seen + ["-teli.review", "\"" + timing.replacingOccurrences(of: "\"", with: "\\\"") + "\""]
         app.launch()
         XCTAssertTrue(app.buttons["Rate"].firstMatch.waitForExistence(timeout: 30))
     }
