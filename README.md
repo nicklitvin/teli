@@ -92,3 +92,5 @@ Everything runs in the frontend and the build uses relative asset paths, so you 
 ## App Store listing in other languages
 
 `ios/listing/metadata/<language>` holds the name, subtitle, keywords and texts for the 20 or so countries with the most App Store downloads; `en-US` is the source. Keywords come from what the App Store's search field suggests in each country, not from translating the English ones. `ios/listing/captions/<language>.json` holds the screenshot captions, which `ios/listing/localize.mjs` puts on the English pictures when `app-store.yml` runs. When the English listing changes, change the others too. The app itself is in English, and each translated description says so.
+
+`node ios/listing/header.mjs` draws the picture for the top of the product page and for search results (iOS 27 and later), one per language, into `ios/listing/header/` (not committed). Nothing uploads it: add it by hand in App Store Connect.

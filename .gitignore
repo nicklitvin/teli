@@ -8,3 +8,4 @@ build
 # Drawn by ios/listing/localize.mjs; only the English ones are kept.
 ios/listing/screenshots/*
 !ios/listing/screenshots/en-US
+ios/listing/header/
