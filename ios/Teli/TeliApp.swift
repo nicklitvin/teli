@@ -90,7 +90,9 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.bg)
         }
+        .reviewPrompt()
         .onAppear {
+            ReviewPrompt.shared.start(returning: guided || store.data != AppData())
             let news = Updates.unseen(returning: guided || store.data != AppData())
             // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
             if !guided && store.data == AppData() {
@@ -126,7 +128,7 @@ struct RootView: View {
 
     /// Only over the map: never on top of something you're doing.
     private func offerUpdate() async {
-        guard let update = await Updates.check(), !router.greeting, !Ads.shared.asking,
+        guard let update = await Updates.check(), !router.greeting, !Ads.shared.asking, !ReviewPrompt.shared.isShowing,
               router.rating == nil, router.detail == nil, router.path.isEmpty else { return }
         router.update = update
     }

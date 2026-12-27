@@ -90,6 +90,55 @@ final class Screenshots: XCTestCase {
         try shoot("consent-settings")
     }
 
+    /// Not for the listing: "Enjoying Teli?" comes up by itself after a few ratings, but not right away.
+    private func launchForReview(ratings: Int = 3) {
+        app.terminate()
+        let now = Date().timeIntervalSinceReferenceDate
+        let timing = "{\"firstUse\":\(now - 30 * 86_400),\"ratings\":\(ratings),\"readyAt\":\(now),\"asks\":0,\"isDone\":false}"
+        app.launchArguments = seen + ["-teli.review", timing]
+        app.launch()
+        XCTAssertTrue(app.buttons["Rate"].firstMatch.waitForExistence(timeout: 30))
+    }
+
+    func testReviewFeedback() throws {
+        launchForReview()
+        let question = app.staticTexts["Enjoying Teli?"]
+        XCTAssertFalse(question.exists)
+        XCTAssertTrue(question.waitForExistence(timeout: 40))
+        sleep(1)
+        try shoot("review-question")
+        app.buttons["Not really"].tap()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "What didn’t you like?")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        XCTAssertTrue(app.buttons["Write an App Store review"].exists)
+        box.tap()
+        box.typeText("Automated test, please ignore")
+        sleep(1)
+        try shoot("review-feedback")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["Thank you"].waitForExistence(timeout: 5))
+        try shoot("review-thanks")
+        XCTAssertTrue(app.staticTexts["Thank you"].waitForNonExistence(timeout: 10))
+    }
+
+    func testReviewYes() throws {
+        launchForReview()
+        let yes = app.buttons["Yes, I like it"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 40))
+        yes.tap()
+        sleep(4)
+        try shoot("review-apple")  // Apple's own pop-up
+    }
+
+    func testReviewStaysAway() throws {
+        launchForReview(ratings: 2)
+        XCTAssertFalse(app.staticTexts["Enjoying Teli?"].waitForExistence(timeout: 20), "too few ratings")
+        launchForReview()
+        app.buttons["Rate"].firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["Enjoying Teli?"].waitForExistence(timeout: 20), "came up while rating")
+    }
+
     func testStats() throws {
         app.buttons["Settings"].firstMatch.tap()
         sleep(2)

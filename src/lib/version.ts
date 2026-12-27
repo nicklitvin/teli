@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.20.0',
+    date: '2026-12-26',
+    items: ['The iPhone app asks once in a while if you like Teli, with a box to say what bothers you'],
+  },
+  {
     version: '1.19.7',
     date: '2026-12-26',
     items: ['Titles on the map always show their name and poster'],

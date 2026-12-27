@@ -55,7 +55,7 @@ Finally run `npm run map` to lay the catalog out for the Galaxy (about a minute)
 
 ## Usage tracking
 
-Both apps send which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`src/lib/track.ts`, `ios/Teli/Models/Track.swift`; keep them in step). No SDK, no account: a random ID per install, and never a title, a search's words or a note. Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (localhost, debug and TestFlight builds): filter on `test_build = false` for real people.
+Both apps send which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`src/lib/track.ts`, `ios/Teli/Models/Track.swift`; keep them in step). No SDK, no account: a random ID per install, and never a title, a search's words or a note (`feedback` is the one text it sends: a message someone wrote to us). Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (localhost, debug and TestFlight builds): filter on `test_build = false` for real people.
 
 | Event | Properties |
 | --- | --- |
@@ -72,8 +72,14 @@ Both apps send which controls get used to Teli's own [Mixpanel project](https://
 | `add_title_open`, `add_title` | `added` |
 | `guide_open` | `from` (first visit, settings) |
 | `update_offer` (iPhone) | `choice` (update, skip, later) |
+| `review_ask`, `review_answer`, `review_link` (iPhone) | `answer` (yes, no, closed) |
+| `feedback` (iPhone) | `message`, plus `message_2`, `message_3` past Mixpanel's 255 bytes |
 | `settings_open`, `stats_open`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `backup_import`, `reset_everything` | |
 | `remove_ads_ask`, `remove_ads_result`, `remove_ads_restore` (iPhone) | `from` (ad, settings); `value` (bought, cancelled, pending, failed, unavailable); `found` |
+
+## Asking for a review (iPhone)
+
+"Enjoying Teli?" comes up after three new ratings, at least 30 seconds after the last one, once the map has been left alone for 8 seconds with nothing open. Not in the first 3 days, at most every 4 months, three times ever, and never again after a yes (`ios/Teli/Models/ReviewTiming.swift`, `ReviewPrompt.swift`). **Yes** shows Apple's own rating pop-up, which never appears in TestFlight. **Not really** opens a box whose text goes to Mixpanel as `feedback`. App Review Guideline 3 bans filtering who gets to review, so that box also links to the App Store review page: keep it. Before the first App Store release with this (1.20.0), add **Customer Support** (analytics, not linked, no tracking) to App Privacy.
 
 ## iOS app
 
