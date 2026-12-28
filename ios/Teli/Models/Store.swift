@@ -108,7 +108,10 @@ final class Store {
     }
 
     func replace(with d: AppData) { data = Self.sanitize(d) }
-    func reset() { data = AppData() }
+    func reset() {
+        AutoSave.wasReset()
+        data = AppData()
+    }
 
     /// Keeps a hand-added title with your data once you rate or save it.
     private func keepCustom(_ d: inout AppData, _ id: String) {
@@ -152,6 +155,7 @@ final class Store {
 
     private func save() {
         let snapshot = data
+        AutoSave.save(snapshot)
         DispatchQueue.global(qos: .utility).async {
             try? JSONEncoder().encode(snapshot).write(to: Self.fileURL, options: .atomic)
         }

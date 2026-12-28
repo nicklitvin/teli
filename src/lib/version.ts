@@ -1,6 +1,11 @@
 /** What changed in each release, newest first. Shown in Settings; the first entry is the current version. */
 export const NOTES: { version: string; date: string; items: string[] }[] = [
   {
+    version: '1.21.0',
+    date: '2026-12-27',
+    items: ['The iPhone app keeps a backup file up to date in the Files app, and offers to import one it finds there'],
+  },
+  {
     version: '1.20.0',
     date: '2026-12-27',
     items: ['The iPhone app reminds you to rate what you’ve watched, if you haven’t opened it in a week'],

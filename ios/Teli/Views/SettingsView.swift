@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Settings, opened by the gear: your stats and hidden titles (each on a page of
-/// its own), backups (import and reset ask first), the weekly reminder, removing ads, the guide, and the version with what's new.
+/// its own), backups (auto-save; import and reset ask first), the weekly reminder, removing ads, the guide, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -14,6 +14,10 @@ struct SettingsView: View {
     @State private var noAds = NoAds.shared
     @State private var showEarlier = false
     @State private var reminders = false
+    @State private var autoSave = AutoSave.isOn
+    /// A backup in Teli's folder that differs from what's here.
+    @State private var found: AutoSave.Found?
+    @State private var choosing = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -52,7 +56,22 @@ struct SettingsView: View {
                         Button { prepareExport() } label: { row("square.and.arrow.up", "Export backup", "Download your ratings and watchlist") }
                     }
                     Divider().overlay(Theme.border)
-                    Button { importing = true } label: { row("square.and.arrow.down", "Import backup", "Replace everything here with a backup file") }
+                    Button {
+                        findBackup()
+                        if found == nil { importing = true } else { choosing = true }
+                    } label: {
+                        row("square.and.arrow.down", "Import backup", found.map { "Found “\($0.name)”" } ?? "Replace everything here with a backup file")
+                    }
+                    .confirmationDialog(found.map { "“\($0.name)” has \($0.summary)." } ?? "", isPresented: $choosing, titleVisibility: .visible, presenting: found) { f in
+                        Button("Import “\(f.name)”") { pendingImport = (f.data, f.name) }
+                        Button("Choose another file") { importing = true }
+                    }
+                    Divider().overlay(Theme.border)
+                    Toggle(isOn: Binding(get: { autoSave }, set: { setAutoSave($0) })) {
+                        row("arrow.triangle.2.circlepath", "Auto-save", autoSave ? "“\(AutoSave.fileName)” in the Files app, under On My iPhone > Teli" : "Keep a backup file up to date by itself")
+                    }
+                    .tint(Theme.accent)
+                    .padding(.trailing, 14)
                     Divider().overlay(Theme.border)
                     NavigationLink(value: HiddenTitles()) {
                         row("eye.slash", "Not interested", store.data.dismissed.isEmpty ? "Nothing hidden" : "\(store.data.dismissed.count) hidden", chevron: true)
@@ -126,8 +145,14 @@ struct SettingsView: View {
         }
         .onAppear { prepareExport() }
         // Again after a visit to iOS Settings, where it can be allowed or refused.
-        .task(id: phase) { reminders = await Nudge.isOn() }
-        .onChange(of: store.data) { prepareExport() }
+        .task(id: phase) {
+            findBackup()
+            reminders = await Nudge.isOn()
+        }
+        .onChange(of: store.data) {
+            prepareExport()
+            findBackup()
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -145,7 +170,7 @@ struct SettingsView: View {
             Button("Import") {
                 if let p = pendingImport {
                     store.replace(with: p.data)
-                    Track.log("backup_import")
+                    Track.log("backup_import", ["from": "settings"])
                     note = "Imported \(p.data.reviews.count) ratings and \(p.data.watchlist.count) watchlist titles."
                 }
                 pendingImport = nil
@@ -163,7 +188,7 @@ struct SettingsView: View {
                 note = "Everything was erased."
             }
         } message: {
-            Text("This erases \(resetSummary) from this device. It can’t be undone. Export a backup first if you might want them back.")
+            Text("This erases \(resetSummary) from this device. It can’t be undone. Export a backup first if you might want them back.\(autoSave ? " The last auto-save stays in the Files app until you rate or save something new." : "")")
         }
     }
 
@@ -192,6 +217,15 @@ struct SettingsView: View {
 
     /// How many the stats page counts: everything but titles still to review.
     private var rated: Int { store.ratings.values.filter { $0.review.pending != true }.count }
+
+    private func findBackup() { found = AutoSave.newest(besides: store.data) }
+
+    private func setAutoSave(_ on: Bool) {
+        autoSave = on
+        AutoSave.isOn = on
+        Track.log("auto_save", ["on": on])
+        AutoSave.save(store.data)
+    }
 
     private func setReminders(_ on: Bool) {
         reminders = on

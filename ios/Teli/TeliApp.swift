@@ -36,8 +36,10 @@ final class Router {
     var news: [Version.Note] = []
     /// A newer version on the App Store.
     var update: Updates.Newer?
+    /// A backup in Teli's folder to offer importing.
+    var backup: AutoSave.Found?
     /// One of the pages that greet you is up, so nothing else should come up by itself.
-    var greeting: Bool { guide || !news.isEmpty || update != nil }
+    var greeting: Bool { guide || !news.isEmpty || update != nil || backup != nil }
     /// A short message at the top of the screen ("Rated Dune good").
     var toast: String?
 
@@ -90,21 +92,24 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.bg)
         }
+        .alert("Backup found", isPresented: Binding(get: { router.backup != nil }, set: { if !$0 { router.backup = nil } }), presenting: router.backup) { found in
+            Button("Not now", role: .cancel) { answer(found, importing: false) }
+            Button("Import") { answer(found, importing: true) }
+        } message: { found in
+            Text("“\(found.name)” has \(found.summary)."
+                 + (store.data == AppData() ? "" : " Importing it replaces your \(store.ratedCount) rating\(store.ratedCount == 1 ? "" : "s") here."))
+        }
         .onAppear {
-            let news = Updates.unseen(returning: guided || store.data != AppData())
-            // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
-            if !guided && store.data == AppData() {
-                router.guide = true
-                Track.log("guide_open", ["from": "first visit"])
-            } else {
-                router.news = news
-            }
+            router.backup = AutoSave.offer(current: store.data)
+            if router.backup == nil { greet() }
         }
         .task { await noAds.start() }
         .onChange(of: phase, initial: true) { _, now in
             // How things stand each visit, so settings nobody changes show up too.
             if now == .active {
                 Nudge.opened()
+                if !busy { router.backup = AutoSave.offer(current: store.data) }
+                AutoSave.save(store.data)
                 Task { await offerUpdate() }
                 Track.open(["ads_removed": noAds.owned, "rated": store.ratedCount,
                             "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
@@ -125,10 +130,40 @@ struct RootView: View {
         .animation(.spring(duration: 0.3), value: router.toast)
     }
 
+    /// Something is open over the map.
+    private var busy: Bool {
+        router.greeting || Ads.shared.asking || router.rating != nil || router.detail != nil || !router.path.isEmpty
+    }
+
+    private func answer(_ found: AutoSave.Found, importing: Bool) {
+        AutoSave.answered(found)
+        if importing {
+            store.replace(with: found.data)
+            Track.log("backup_import", ["from": "found"])
+            router.notify("Imported \(found.name)")
+        }
+        Task {
+            // Once the alert is gone.
+            try? await Task.sleep(for: .seconds(0.6))
+            greet()
+        }
+    }
+
+    /// The guide the first time, and what's new after an update.
+    private func greet() {
+        let news = Updates.unseen(returning: guided || store.data != AppData())
+        // First time here. Anyone with ratings or a watchlist from before the guide knows their way around.
+        if !guided && store.data == AppData() {
+            router.guide = true
+            Track.log("guide_open", ["from": "first visit"])
+        } else {
+            router.news = news
+        }
+    }
+
     /// Only over the map: never on top of something you're doing.
     private func offerUpdate() async {
-        guard let update = await Updates.check(), !router.greeting, !Ads.shared.asking,
-              router.rating == nil, router.detail == nil, router.path.isEmpty else { return }
+        guard let update = await Updates.check(), !busy else { return }
         router.update = update
     }
 }

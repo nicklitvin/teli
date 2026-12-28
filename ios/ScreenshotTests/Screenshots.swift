@@ -90,6 +90,35 @@ final class Screenshots: XCTestCase {
         try shoot("consent-settings")
     }
 
+    /// Not for the listing: erases everything, then gets it back from the auto-save.
+    func testAutoSave() throws {
+        let row = { (start: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+        app.buttons["Settings"].firstMatch.tap()
+        sleep(2)
+        try shoot("auto-save")
+        row("Reset everything").tap()
+        app.alerts.buttons["Erase all"].tap()
+        sleep(2)
+        XCTAssertTrue(row("Import backup").label.contains("Teli auto-save.json"))
+        row("Import backup").tap()
+        XCTAssertTrue(row("Choose another file").waitForExistence(timeout: 5))
+        sleep(1)
+        try shoot("auto-save-import")
+
+        // Next time, as if the data had gone missing rather than been erased.
+        app.terminate()
+        app.launchArguments = seen + ["-teli.autosave.answered", "none"]
+        app.launch()
+        let alert = app.alerts["Backup found"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 30))
+        try shoot("auto-save-found")
+        alert.buttons["Import"].tap()
+        sleep(3)
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(row("Your stats").waitForExistence(timeout: 10))
+        XCTAssertFalse(row("Your stats").label.contains("Nothing"))
+    }
+
     /// Not for the listing: checks a rating asks to send reminders, and Settings then shows them on.
     func testReminder() throws {
         app.buttons["Rate"].firstMatch.tap()

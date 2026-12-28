@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.20.0"
+    MARKETING_VERSION: "1.21.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   GoogleMobileAds:
@@ -47,6 +47,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        # Shows Teli's folder, with its auto-save, in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         # AdMob: Teli's app ID, and its native ad unit for the ads between cards ("Between cards"). Both are
         # in the AdMob account Orbit Hop uses (ca-app-pub-9446797371239289); each app has its own.
         # An empty unit turns ads off in App Store installs.
