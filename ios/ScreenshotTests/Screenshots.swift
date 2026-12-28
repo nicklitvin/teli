@@ -90,6 +90,25 @@ final class Screenshots: XCTestCase {
         try shoot("consent-settings")
     }
 
+    /// Not for the listing: checks a rating asks to send reminders, and Settings then shows them on.
+    func testReminder() throws {
+        app.buttons["Rate"].firstMatch.tap()
+        let good = app.buttons["Good"].firstMatch
+        XCTAssertTrue(good.waitForExistence(timeout: 5))
+        good.tap()
+        app.buttons["Finish"].firstMatch.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 15))
+        allow.tap()
+        sleep(2)
+        app.buttons["Settings"].firstMatch.tap()
+        let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS 'Weekly reminder'")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertEqual(toggle.value as? String, "1")
+        try shoot("reminder")
+    }
+
     func testStats() throws {
         app.buttons["Settings"].firstMatch.tap()
         sleep(2)

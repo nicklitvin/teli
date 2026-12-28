@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.20.0", date: "2026-12-27", items: [
+            "A reminder to rate what you’ve watched, if you haven’t opened Teli in a week. At most one a week, and you can turn it off in Settings (iPhone)",
+        ]),
         Note(version: "1.19.7", date: "2026-12-26", items: [
             "Titles on the map always show their name and poster",
         ]),

@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Settings, opened by the gear: your stats and hidden titles (each on a page of
-/// its own), backups (import and reset ask first), removing ads, the guide, and the version with what's new.
+/// its own), backups (import and reset ask first), the weekly reminder, removing ads, the guide, and the version with what's new.
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var exportURL: URL?
     @State private var noAds = NoAds.shared
     @State private var showEarlier = false
+    @State private var reminders = false
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
@@ -62,6 +64,15 @@ struct SettingsView: View {
             }
             if let note {
                 Label(note, systemImage: "checkmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.verdict(.good)).padding(.horizontal, 4)
+            }
+
+            label("Notifications")
+            group {
+                Toggle(isOn: Binding(get: { reminders }, set: { setReminders($0) })) {
+                    row("bell", "Weekly reminder", "Only if you haven’t opened Teli in a week")
+                }
+                .tint(Theme.accent)
+                .padding(.trailing, 14)
             }
 
             label("Ads")
@@ -114,6 +125,8 @@ struct SettingsView: View {
             }
         }
         .onAppear { prepareExport() }
+        // Again after a visit to iOS Settings, where it can be allowed or refused.
+        .task(id: phase) { reminders = await Nudge.isOn() }
         .onChange(of: store.data) { prepareExport() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
             guard case .success(let url) = result else { return }
@@ -179,6 +192,15 @@ struct SettingsView: View {
 
     /// How many the stats page counts: everything but titles still to review.
     private var rated: Int { store.ratings.values.filter { $0.review.pending != true }.count }
+
+    private func setReminders(_ on: Bool) {
+        reminders = on
+        Track.log("weekly_reminder", ["on": on])
+        Task {
+            await Nudge.set(on)
+            reminders = await Nudge.isOn()
+        }
+    }
 
     private func prepareExport() { exportURL = try? store.exportFile() }
 

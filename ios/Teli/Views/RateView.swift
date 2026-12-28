@@ -97,6 +97,11 @@ struct RateView: View {
                         Track.log("rate", ["verdict": verdict.rawValue, "again": again, "note": ReviewNote.clean(note) != nil, "edit": editing])
                         router.notify("Rated \(t.title) \(verdict.label.lowercased())")
                         dismiss()
+                        // Once you've rated something, reminders to rate more make sense.
+                        Task {
+                            try? await Task.sleep(for: .seconds(1))
+                            await Nudge.ask()
+                        }
                     } label: {
                         Text("Finish").font(.system(size: 16, weight: .bold))
                             .frame(maxWidth: .infinity).frame(height: 52)

@@ -104,6 +104,7 @@ struct RootView: View {
         .onChange(of: phase, initial: true) { _, now in
             // How things stand each visit, so settings nobody changes show up too.
             if now == .active {
+                Nudge.opened()
                 Task { await offerUpdate() }
                 Track.open(["ads_removed": noAds.owned, "rated": store.ratedCount,
                             "saved": store.data.watchlist.count, "hidden": store.data.dismissed.count])
