@@ -5,7 +5,7 @@ import XCTest
 final class Screenshots: XCTestCase {
     private var app: XCUIApplication!
     /// As if you'd already seen what's new in this version.
-    private let seen = ["-teli.version.seen", "99.0"]
+    private let seen = ["-teli.version.seen", "99.0", "-noReminderQuestion"]
 
     override func setUp() {
         continueAfterFailure = true
@@ -62,7 +62,7 @@ final class Screenshots: XCTestCase {
     /// Not for the listing: checks what's new comes up after an update, and goes away.
     func testWhatsNew() throws {
         app.terminate()
-        app.launchArguments = ["-teli.version.seen", "1.19.4"]
+        app.launchArguments = ["-teli.version.seen", "1.19.4", "-noReminderQuestion"]
         app.launch()
         let done = app.buttons["Continue"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 20))
@@ -119,15 +119,13 @@ final class Screenshots: XCTestCase {
         XCTAssertFalse(row("Your stats").label.contains("Nothing"))
     }
 
-    /// Not for the listing: checks a rating asks to send reminders, and Settings then shows them on.
+    /// Not for the listing: checks opening Teli asks to send reminders, and Settings then shows them on.
     func testReminder() throws {
-        app.buttons["Rate"].firstMatch.tap()
-        let good = app.buttons["Good"].firstMatch
-        XCTAssertTrue(good.waitForExistence(timeout: 5))
-        good.tap()
-        app.buttons["Finish"].firstMatch.tap()
+        app.terminate()
+        app.launchArguments = ["-teli.version.seen", "99.0"]
+        app.launch()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 15))
+        XCTAssertTrue(allow.waitForExistence(timeout: 30))
         allow.tap()
         sleep(2)
         app.buttons["Settings"].firstMatch.tap()

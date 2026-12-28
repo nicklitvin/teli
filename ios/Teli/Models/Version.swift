@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.21.1", date: "2026-12-27", items: [
+            "Teli asks about notifications the first time you open it (iPhone)",
+        ]),
         Note(version: "1.21.0", date: "2026-12-27", items: [
             "Auto-save keeps a backup file up to date in the Files app, under On My iPhone > Teli. Turn it off in Settings (iPhone)",
             "Teli notices a backup in that folder and offers to import it, by name (iPhone)",

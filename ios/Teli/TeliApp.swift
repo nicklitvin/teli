@@ -104,6 +104,8 @@ struct RootView: View {
             if router.backup == nil { greet() }
         }
         .task { await noAds.start() }
+        // The first time Teli opens. The screenshot tests leave the question out, so it doesn't cover the app.
+        .task { if !ProcessInfo.processInfo.arguments.contains("-noReminderQuestion") { await Nudge.ask() } }
         .onChange(of: phase, initial: true) { _, now in
             // How things stand each visit, so settings nobody changes show up too.
             if now == .active {
