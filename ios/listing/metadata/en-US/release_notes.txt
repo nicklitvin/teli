@@ -1,0 +1,3 @@
+• A weekly reminder to rate what you've watched, if you haven't opened Teli in a while. You can turn it off in Settings.
+• Your ratings are backed up automatically to a file in the Files app, and Teli offers to import a backup it finds there.
+• Titles on the map always show their name and poster.
