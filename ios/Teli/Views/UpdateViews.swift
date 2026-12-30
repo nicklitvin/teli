@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What's new, shown once after an update. Keep in step with src/components/WhatsNew.tsx.
+/// What's new, shown once after an update.
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
     let notes: [Version.Note]

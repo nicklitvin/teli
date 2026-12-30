@@ -11,7 +11,6 @@ struct GuideView: View {
         var id: String { title }
     }
 
-    // Keep in step with src/components/Guide.tsx.
     private static let steps: [Step] = [
         Step(icon: "sparkles", title: "Swipe your picks", text: "Each card is something to watch. The map flies to it as you swipe."),
         Step(icon: "star", title: "Rate what you’ve seen", text: "Good, ok, bad or didn’t finish. Every rating makes your picks better."),

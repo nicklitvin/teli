@@ -1,7 +1,7 @@
 import UIKit
 
 /// Which parts of Teli get used, sent to Mixpanel: events and their properties are listed in the main
-/// README, and src/lib/track.ts sends the same ones from the web. An event says which control was
+/// README. An event says which control was
 /// used, never which title, or what you typed or wrote. Events wait on the device until there's a connection.
 enum Track {
     /// Teli's Mixpanel project token (public: it can only add events).

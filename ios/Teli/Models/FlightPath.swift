@@ -2,7 +2,7 @@ import Foundation
 
 /// The smooth way to fly between two spots on the map (van Wijk & Nuij, "Smooth and efficient
 /// zooming and panning"): pull back just far enough to see where you're going, cross, and drop back
-/// in, at a speed that looks constant. The same as `src/lib/flight.ts`.
+/// in, at a speed that looks constant.
 struct FlightPath: Equatable {
     /// A view of the map: its centre and how many points one map unit takes.
     struct Stop: Equatable { var x: Double; var y: Double; var s: Double }
