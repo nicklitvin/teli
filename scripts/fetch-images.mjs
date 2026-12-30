@@ -3,7 +3,7 @@
 // Shows get their poster from TVmaze when it knows them (Wikipedia often only has a title card,
 // a logo or a manga cover). Everything else gets the lead image of its Wikipedia article.
 // Paths are kept short ("en/8/81/File.jpg", "tvm/1/4600.jpg"); the app turns them into
-// thumbnail URLs (src/lib/catalog.ts, imageSrc) and falls back to generated art when one
+// thumbnail URLs (ios/Teli/Models/Catalog.swift) and falls back to generated art when one
 // can't load. This only runs when you build the catalog; the app never calls either API.
 //
 //   npm run images          # look up titles that don't have an image yet

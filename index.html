@@ -2,16 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#05060F" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d1f" />
+    <title>Teli: Rate Movies &amp; Shows</title>
+    <meta name="description" content="Rate the movies and shows you’ve watched, then find what’s next on a map of 30,000 titles." />
+    <meta property="og:title" content="Teli: Rate Movies &amp; Shows" />
+    <meta property="og:description" content="Rate the movies and shows you’ve watched, then find what’s next on a map of 30,000 titles." />
+    <meta property="og:image" content="https://teli-beta.vercel.app/apple-touch-icon.png" />
+    <link rel="icon" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Teli</title>
+    <link rel="stylesheet" href="/src/home.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header>
+      <b><img src="/apple-touch-icon.png" alt="" />Teli</b>
+      <nav><a href="/support.html">Support</a><a href="/privacy.html">Privacy</a></nav>
+    </header>
+    <main>
+      <div class="words">
+        <h1>Your taste, mapped</h1>
+        <p>Rate the movies and shows you’ve watched, then find what’s next on a map of 30,000 titles.</p>
+        <a class="store" href="https://apps.apple.com/app/id6836695436"><img src="/app-store.svg" alt="Download on the App Store" width="168" height="56" /></a>
+        <small>Free, for iPhone with iOS 17 or later.</small>
+      </div>
+      <div class="phone"><img src="/phone.webp" alt="Teli on an iPhone: movies and shows as a galaxy of coloured stars, with a pick to rate below." width="760" height="1617" /></div>
+    </main>
   </body>
 </html>

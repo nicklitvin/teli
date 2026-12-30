@@ -1,6 +1,8 @@
 # Teli
 
-A Beli-style logbook for movies and TV. Rating something you've watched takes one page:
+A Beli-style logbook for movies and TV, for iPhone. The app is in `ios/` ([ios/README.md](ios/README.md)); the website, https://teli-beta.vercel.app, is a one-screen home page with the App Store button (`index.html`, `src/home.css`) plus support and the privacy policy (`public/`). There used to be a web version of the app too; it’s in the git history before December 30, 2026.
+
+Rating something you've watched takes one page:
 
 1. Say whether it was **good**, **ok** or **bad**, or that you **didn't finish** it (that counts against similar titles, though less than bad).
 2. Optionally write a short note (up to 100 characters). Ratings from before notes had keywords; those carry over as the note ("Cozy, tense").
@@ -11,22 +13,24 @@ Ratings from the old ranking system (liked / fine / didn't like, ranked by compa
 ## Features
 
 - **Galaxy**: Teli's home, filling the whole screen (there are no tabs): the whole library on one map, in the spirit of [Mikey Guinness's movie map](https://mikeyguinness.com/projects/movie-map/). Every title is a dot, placed so similar ones sit together and coloured by its neighbourhood (named after the genre that sets its titles apart; every patch with the same genre counts as one neighbourhood). Your rated titles are bright stars (green, amber, pink or grey-blue for good, ok, bad, didn't finish) joined into constellations with nearby ones, and your watchlist shows as rings. Drag to pan, pinch or scroll to zoom: neighbourhood names show from far out, titles as you zoom in, each with a small poster. Names hold their place while the map moves and new ones fade in once it settles. Only things with a name showing can be tapped: a title opens its card, a neighbourhood's name picks its genre in the filters, so the row of cards becomes that genre (tap it again to drop it).
-  - **Your picks** are a row of cards at the bottom. Swipe them and the map flies from one title to the next, tied to your finger, pulling back to cross and dropping in to land (`src/lib/flight.ts`); every card in the row glows on the map. Each says why it's there ("Because you liked X") and can be rated, saved or hidden, right in the row: it stays where it is and shows what you did, so you can swipe back to it. Picks are dealt fresh on every visit and leave out your watchlist (`src/lib/deal.ts`): better matches are likelier, titles you've swiped past lately are pushed back, and the row keeps changing subject so liking a few Marvel films doesn't fill it with Marvel. Hide one and the cards ahead are re-dealt without anything related to it for a while; the ones you've been through stay put, in searches too. With nothing rated yet, the row holds well-known titles to rate.
+  - **Your picks** are a row of cards at the bottom. Swipe them and the map flies from one title to the next, tied to your finger, pulling back to cross and dropping in to land; every card in the row glows on the map. Each says why it's there ("Because you liked X") and can be rated, saved or hidden, right in the row: it stays where it is and shows what you did, so you can swipe back to it. Picks are dealt fresh on every visit and leave out your watchlist: better matches are likelier, titles you've swiped past lately are pushed back, and the row keeps changing subject so liking a few Marvel films doesn't fill it with Marvel. Hide one and the cards ahead are re-dealt without anything related to it for a while; the ones you've been through stay put, in searches too. With nothing rated yet, the row holds well-known titles to rate.
   - Under the cards, **one row**: search, filters, zoom, settings (zoom and settings step aside while there's text in the search). **Search** finds titles by name, director or network, genre, tag, year or acronym (`lotr`, `gotg`), and its results take the picks' place in the row (↑ / ↓ step through them). The last card is **Add "…"**, for a title Teli doesn't have: a name, type, year, up to three genres and an optional director or network; if Teli already has it, it offers that one instead. **Zoom**: tap to zoom in (once fully in, back out to the whole map), slide on it up or right to zoom in and down or left to zoom out, or double-tap for the whole map.
   - **Filters** (a sheet, with a button that counts the cards you'll get as you pick) start with what the cards are, one at a time: **For you** (your picks), **Discover** (well-known titles from genres and themes you haven't rated anything in yet), **Watched** (what you've rated, with only those on the map and in searches, by verdict or would watch again too; each card shows when you rated it and your note, and searches look in your notes) or **Saved** (your watchlist, with only those on the map). Watched and Saved sort by **Recent** or **Oldest**, and Watched by **Best** (good first). Each card carries the icon of the one you're in. Everything below narrows whichever is on, and lights up what matches on the map: movies or shows, any mix of genres, decades, themes and creators (any of the picks within a section, and every section you picked from).
-  - **Ads**: an ad after every two cards in the row, not in searches; swipe past it like any card, and the map waits at the title before. The web uses Google AdSense (IDs in `src/lib/ads.ts`, plus `public/ads.txt`; no ads until the ad unit is filled in), the iOS app Google AdMob (IDs in `ios/project.yml`). On iPhone, "Remove ads" on each ad (and in Settings) opens the App Store payment screen for a one-time purchase that takes them out for good.
-- **Settings** (the gear at the end of the Galaxy's bottom row): **Your stats**, the first row, opens a page of its own: how many you've rated, in the last 30 days and the share you'd rewatch, a ring of your verdict split, a bar per day for the last 30 days, and your top genres. Below that row: export, import and reset (import and reset ask first in a dialog); a "Not interested" page listing hidden titles; the **guide**; and the version with its patch notes, earlier releases folded away (`src/lib/version.ts`).
-- **Guide**: one page on how Teli works (`src/components/Guide.tsx`), shown the first time you open it with nothing rated, saved or hidden, and from Settings after that.
+  - **Ads**: an ad after every two cards in the row, not in searches; swipe past it like any card, and the map waits at the title before. They come from Google AdMob (IDs in `ios/project.yml`). "Remove ads" on each ad (and in Settings) opens the App Store payment screen for a one-time purchase that takes them out for good.
+- **Settings** (the gear at the end of the Galaxy's bottom row): **Your stats**, the first row, opens a page of its own: how many you've rated, in the last 30 days and the share you'd rewatch, a ring of your verdict split, a bar per day for the last 30 days, and your top genres. Below that row: export, import and reset (import and reset ask first in a dialog); a "Not interested" page listing hidden titles; the **guide**; and the version with its patch notes, earlier releases folded away.
+- **Guide**: one page on how Teli works, shown the first time you open it with nothing rated, saved or hidden, and from Settings after that.
 - Space-exploration look: a starfield with nebula glows, glass panels, a violet-to-teal accent, Space Grotesk headings over Inter text. Every list of titles is a big image card with the name and your verdict over the bottom. Respects safe areas and reduced motion.
-- Everything runs in the browser, with no server of its own, and your data is kept in `localStorage`. Posters load from TVmaze (shows) and Wikimedia's thumbnail server (everything else), at the size each spot needs. A failed load is retried twice, further apart each time, since it's usually the host asking for a pause; after that, or offline, you see generated art instead.
+- Everything runs on the phone, with no server of its own. Posters load from TVmaze (shows) and Wikimedia's thumbnail server (everything else), at the size each spot needs. A failed load is retried twice, further apart each time, since it's usually the host asking for a pause; after that, or offline, you see generated art instead.
 
 ## Run
 
 ```bash
 npm install
-npm run dev       # http://localhost:5173
-npm run build     # static build in dist/ (relative paths, so it works from file://)
+npm run dev       # the website, at http://localhost:5173
+npm run build     # static build in dist/
 ```
+
+Vercel redeploys the website on every push to `main`. `public/phone.webp` is the Galaxy screenshot (`galaxy.png` from the Screenshots workflow) in a phone frame.
 
 ## Catalog
 
@@ -51,11 +55,11 @@ Finally run `npm run map` to lay the catalog out for the Galaxy (about a minute)
 
 ## How recommendations work
 
-`src/lib/recommend.ts` turns each title into a weighted feature vector built from its genres, tags, director or network, type and decade. Similarity between titles is cosine similarity. A candidate's score comes from its similarity to the titles you've rated, each weighted by your verdict: good pulls similar titles up (more if you'd watch it again), ok barely moves them, and bad pushes them down. Agreeing ratings add up with diminishing returns (the closest counts in full, the next half, the next a quarter), so a cluster of favourites from one franchise doesn't drown everything else out. Themes spelled more than one way (`mcu` and `Marvel Cinematic Universe`) count as one.
+`ios/Teli/Models/Recommender.swift` turns each title into a weighted feature vector built from its genres, tags, director or network, type and decade. Similarity between titles is cosine similarity. A candidate's score comes from its similarity to the titles you've rated, each weighted by your verdict: good pulls similar titles up (more if you'd watch it again), ok barely moves them, and bad pushes them down. Agreeing ratings add up with diminishing returns (the closest counts in full, the next half, the next a quarter), so a cluster of favourites from one franchise doesn't drown everything else out. Themes spelled more than one way (`mcu` and `Marvel Cinematic Universe`) count as one.
 
 ## Usage tracking
 
-Both apps send which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`src/lib/track.ts`, `ios/Teli/Models/Track.swift`; keep them in step). No SDK, no account: a random ID per install, and never a title, a search's words or a note. Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (localhost, debug and TestFlight builds): filter on `test_build = false` for real people.
+The app sends which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`ios/Teli/Models/Track.swift`); the website sends nothing. No SDK, no account: a random ID per install, and never a title, a search's words or a note. Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (debug and TestFlight builds): filter on `test_build = false` for real people.
 
 | Event | Properties |
 | --- | --- |
@@ -77,11 +81,3 @@ Both apps send which controls get used to Teli's own [Mixpanel project](https://
 | `backup_import` | `from` (iPhone: found, settings) |
 | `auto_save` (iPhone) | `on` |
 | `remove_ads_ask`, `remove_ads_result`, `remove_ads_restore` (iPhone) | `from` (ad, settings); `value` (bought, cancelled, pending, failed, unavailable); `found` |
-
-## iOS app
-
-`ios/` holds a native SwiftUI version of Teli (iOS 17+), written to be compiled in Xcode: see `ios/README.md`. It reads the same `catalog.json`, `images.json`, `aliases.json` and `map.json`, so the library and the Galaxy match the web app, and it imports and exports the same backup files.
-
-## Going native later
-
-Everything runs in the frontend and the build uses relative asset paths, so you can drop `dist/` into Electron, or into Capacitor for iOS and Android, without changes. `localStorage` persists in both.
