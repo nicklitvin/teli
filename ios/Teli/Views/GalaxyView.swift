@@ -733,7 +733,7 @@ struct GalaxyView: View {
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?,
                      picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, tag: CGRect = .null, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool,
-                     dimmed: Double = 0.08, starSize: Double = 1) {
+                     flat: Bool = false, starSize: Double = 1) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -758,7 +758,8 @@ struct GalaxyView: View {
         let faded = { (i: Int) in highlight.map { !$0.contains(i) } ?? false }
 
         // Nebulae: a soft glow of each neighbourhood's colour, so the sky reads as regions.
-        for h in sky.hoods {
+        // (`flat`, for the picture to export: no glow anywhere.)
+        for h in sky.hoods where !flat {
             for p in h.parts {
                 let r = sqrt(Double(p.n)) * 0.0042 * c.s
                 let center = CGPoint(x: sx(p.x), y: sy(p.y))
@@ -788,7 +789,7 @@ struct GalaxyView: View {
                     }
                 }
                 let color = sky.hoods[hid].color
-                if highlight != nil { ctx.fill(dim, with: .color(color.opacity(dimmed))) }
+                if highlight != nil { ctx.fill(dim, with: .color(color.opacity(0.08))) }
                 ctx.fill(bright, with: .color(color.opacity(highlight != nil ? 0.95 : 0.55)))
             }
         }
@@ -814,7 +815,13 @@ struct GalaxyView: View {
             let halo = (5 + grow) * big, core = (1.8 + grow * 0.45) * big
             let color = Theme.verdict(v)
             ctx.opacity = faded(i) ? 0.22 : 1
-            ctx.fill(Path(ellipseIn: CGRect(x: x - halo, y: y - halo, width: halo * 2, height: halo * 2)), with: .color(color.opacity(0.25)))
+            if flat {
+                // A thin dark edge instead, so it reads over the dots.
+                let edge = core + 1.1
+                ctx.fill(Path(ellipseIn: CGRect(x: x - edge, y: y - edge, width: edge * 2, height: edge * 2)), with: .color(Color(hex: 0x050610)))
+            } else {
+                ctx.fill(Path(ellipseIn: CGRect(x: x - halo, y: y - halo, width: halo * 2, height: halo * 2)), with: .color(color.opacity(0.25)))
+            }
             ctx.fill(Path(ellipseIn: CGRect(x: x - core, y: y - core, width: core * 2, height: core * 2)), with: .color(color))
             if v == .good {
                 let w = 1.1 * big

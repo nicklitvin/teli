@@ -13,8 +13,8 @@ struct Insights {
     private(set) var director: Share?
     /// The least known title you rated good.
     private(set) var secret: Title?
-    /// Regions of the map holding something you've rated.
-    private(set) var regions = Set<Int>()
+    /// Regions of the map holding something you've rated, the ones with the most first.
+    private(set) var regions: [Int] = []
 
     init(_ rated: [Rating], catalog: Catalog = .shared, sky: SkyData = .shared) {
         let known: [(t: Title, v: Verdict)] = rated.compactMap { r in catalog[r.id].map { (t: $0, v: r.verdict) } }
@@ -37,9 +37,11 @@ struct Insights {
         for (t, v) in known where good(v) && !t.isCustom {
             if let i = catalog.order(of: t.id), i > last { last = i; secret = t }
         }
+        var visits: [Int: Int] = [:]
         for r in rated {
-            if let i = catalog.order(of: r.id), i < sky.hoodOf.count { regions.insert(sky.hoodOf[i]) }
+            if let i = catalog.order(of: r.id), i < sky.hoodOf.count { visits[sky.hoodOf[i], default: 0] += 1 }
         }
+        regions = visits.sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }.map(\.key)
     }
 
     /// The group with the highest share of matching ratings. Small groups count for less, so three
