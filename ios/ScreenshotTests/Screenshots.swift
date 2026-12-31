@@ -160,5 +160,12 @@ final class Screenshots: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your stats'")).firstMatch.tap()
         sleep(3)
         try shoot("stats")
+        XCTAssertTrue(app.buttons["Export galaxy"].exists)
+        app.swipeUp()
+        sleep(2)
+        try shoot("stats-more")
+        app.swipeUp()
+        sleep(2)
+        try shoot("stats-end")
     }
 }

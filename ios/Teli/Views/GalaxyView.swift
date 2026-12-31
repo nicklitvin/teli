@@ -266,6 +266,7 @@ struct GalaxyView: View {
                 }
                 dock(size: full, under: inset.bottom)
             }
+            .overlay(alignment: .topLeading) { modeTag }
             .onAppear {
                 resize(full)
                 settle()
@@ -297,6 +298,30 @@ struct GalaxyView: View {
                 Color.clear.onChange(of: g.size.height + under, initial: true) { _, h in cover = h }
             }
         )
+    }
+
+    /// What the cards and map are showing, top left. A tap opens the filters, where you change it.
+    private var modeTag: some View {
+        Button {
+            searchFocused = false
+            showFilters = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: source.icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText)
+                Text(source.rawValue).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(Capsule().fill(.regularMaterial))
+            .overlay(Capsule().strokeBorder(Theme.border))
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 16)
+        .animation(.snappy, value: source)
+        .accessibilityLabel("Mode: \(source.rawValue)")
+        .accessibilityHint("Opens the filters")
     }
 
     private var settingsButton: some View {
@@ -394,7 +419,8 @@ struct GalaxyView: View {
             Canvas { ctx, sz in
                 Self.draw(ctx: &ctx, size: sz, cam: c, sky: sky, byHood: byHood, rated: rated, watch: watch, links: links, only: mine,
                           highlight: lit, picked: picked, selected: selected,
-                          top: top, bottom: bottom, pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
+                          top: top, bottom: bottom, tag: CGRect(x: 0, y: top, width: 140, height: 44),
+                          pins: pins, hop: hop, targets: targets, now: tl.date, still: still)
             }
         }
         .contentShape(Rectangle())
@@ -706,7 +732,7 @@ struct GalaxyView: View {
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?,
-                     picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
+                     picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, tag: CGRect = .null, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -824,7 +850,7 @@ struct GalaxyView: View {
 
         // Labels, skipping any that would overlap one already placed, each on a dark pill so it reads
         // over bright patches.
-        var boxes: [CGRect] = []
+        var boxes: [CGRect] = tag.isNull ? [] : [tag]  // none under the mode tag
         func fits(_ r: CGRect) -> Bool {
             guard r.minX > 4, r.minY > top + 4, r.maxX < size.width - 4, r.maxY < size.height - 4 - bottom,
                   !boxes.contains(where: { $0.intersects(r) }) else { return false }

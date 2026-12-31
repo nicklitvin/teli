@@ -78,7 +78,7 @@ The app sends which controls get used to Teli's own [Mixpanel project](https://m
 | `update_offer` (iPhone) | `choice` (update, skip, later) |
 | `weekly_reminder` (iPhone) | `on` |
 | `support_message` | `message`, plus `message_2`… past Mixpanel's 255 bytes (it may hold an email address to reply to) |
-| `support_open`, `settings_open`, `stats_open`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `reset_everything` | |
+| `support_open`, `settings_open`, `stats_open`, `galaxy_export`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `reset_everything` | |
 | `backup_import` | `from` (iPhone: found, settings) |
 | `auto_save` (iPhone) | `on` |
 | `remove_ads_ask`, `remove_ads_result`, `remove_ads_restore` (iPhone) | `from` (ad, settings); `value` (bought, cancelled, pending, failed, unavailable); `found` |

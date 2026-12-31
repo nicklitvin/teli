@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.22.1"
+    MARKETING_VERSION: "1.23.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   GoogleMobileAds:
@@ -40,6 +40,7 @@ targets:
       path: Teli/Info.plist
       properties:
         CFBundleDisplayName: Teli
+        NSPhotoLibraryAddUsageDescription: Teli saves the picture of your galaxy to your photos.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
