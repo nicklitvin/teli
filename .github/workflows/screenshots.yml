@@ -1,5 +1,5 @@
-# Takes the raw App Store screenshots in the iPhone simulator and keeps them as an artifact.
-# ios/listing/frame.mjs adds the captions and writes the ones the listing uses.
+# Photographs the real app in the iPhone simulator and keeps them as an artifact.
+# The listing's pictures are drawn (ios/listing/pictures.mjs): use these to keep them true to the app.
 name: Screenshots
 
 on:
