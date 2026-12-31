@@ -4,6 +4,10 @@ import Foundation
 struct Insights {
     struct Share { let name: String; let part: Int; let all: Int }
 
+    /// A short label for how you rate ("Easy to please", "Sci-Fi loyalist"), and what earned it.
+    private(set) var type = Share(name: "All-rounder", part: 0, all: 1)
+    private(set) var typeReason = "A bit of everything"
+
     /// Loved most often, of the genres you've rated a few from.
     private(set) var favorite: Share?
     /// Bad or unfinished most often.
@@ -35,6 +39,45 @@ struct Insights {
             if let i = catalog.order(of: r.id), i < sky.hoodOf.count { visits[sky.hoodOf[i], default: 0] += 1 }
         }
         regions = visits.sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }.map(\.key)
+        setType(rated, known, regionCount: sky.hoods.count)
+    }
+
+    /// The trait that stands out most: the one furthest past what counts as a lot of it.
+    private mutating func setType(_ rated: [Rating], _ known: [(t: Title, v: Verdict)], regionCount: Int) {
+        let n = rated.count
+        type = Share(name: "All-rounder", part: regions.count, all: max(1, regionCount))
+        guard n >= 5 else {
+            type = Share(name: "Just starting out", part: n, all: 5)
+            typeReason = "\(5 - n) more to find your type"
+            return
+        }
+        func count(_ match: (Rating) -> Bool) -> Int { rated.filter(match).count }
+        let good = count { $0.verdict == .good }, unfinished = count { $0.verdict == .dnf }
+        let poor = count { $0.verdict == .bad } + unfinished
+        let again = count { $0.review.again }
+        let shows = count { $0.type != .movie }
+        let old = known.filter { $0.t.year < 1990 }.count
+        var traits: [(name: String, part: Int, all: Int, lot: Double, reason: String)] = [
+            ("Easy to please", good, n, 0.8, "\(good) of \(n) good"),
+            ("Tough critic", poor, n, 0.35, "\(poor) of \(n) bad or unfinished"),
+            ("Quick to quit", unfinished, n, 0.2, "\(unfinished) of \(n) unfinished"),
+            ("Rewatcher", again, n, 0.55, "Would rewatch \(again) of \(n)"),
+            ("Old soul", old, n, 0.35, "\(old) of \(n) from before 1990"),
+            ("Binge watcher", shows, n, 0.7, "\(shows) of \(n) are shows"),
+            ("Movie buff", n - shows, n, 0.9, "\(n - shows) of \(n) are movies"),
+            ("Explorer", regions.count, max(1, regionCount), 0.65, "\(regions.count) of \(regionCount) regions visited"),
+        ]
+        let genres = Dictionary(grouping: known.flatMap { Set($0.t.genres) }, by: { $0 }).mapValues(\.count)
+        if let g = genres.max(by: { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }) {
+            traits.append(("\(g.key) loyalist", g.value, n, 0.5, "\(g.value) of \(n) are \(g.key)"))
+        }
+        func score(_ t: (name: String, part: Int, all: Int, lot: Double, reason: String)) -> Double {
+            Double(t.part) / Double(t.all) / t.lot
+        }
+        if let top = traits.max(by: { score($0) < score($1) }), score(top) >= 1 {
+            type = Share(name: top.name, part: top.part, all: top.all)
+            typeReason = top.reason
+        }
     }
 
     /// The group with the highest share of matching ratings. Small groups count for less, so three

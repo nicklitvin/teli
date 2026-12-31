@@ -31,6 +31,7 @@ struct StatsView: View {
     /// Two tiles to a row; with an odd number, the first gets a row of its own.
     @ViewBuilder private func highlights(_ x: Insights) -> some View {
         let all: [Highlight] = [
+            Highlight(icon: "person.fill", label: "Your type", detail: x.typeReason, share: x.type, color: Theme.accentText),
             x.favorite.map { Highlight(icon: "heart.fill", label: "Favorite genre", detail: "\($0.part) of \($0.all) good", share: $0) },
             x.toughest.map { Highlight(icon: "hand.thumbsdown.fill", label: "Hardest to please", detail: "\($0.part) of \($0.all) bad or unfinished", share: $0, color: Theme.verdict(.bad)) },
             x.decade.map { Highlight(icon: "clock.fill", label: "Best decade", detail: "\($0.part) of \($0.all) good", share: $0) },

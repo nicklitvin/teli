@@ -7,7 +7,7 @@ struct GalaxyPicture: View {
     let insights: Insights
 
     static let size = CGSize(width: 360, height: 580)  // 1080 x 1740 once exported
-    private static let top: CGFloat = 74, bottom: CGFloat = 186
+    private static let top: CGFloat = 58, bottom: CGFloat = 206
 
     /// Draws it; nil if the map is missing.
     @MainActor static func render(_ rated: [Rating], _ insights: Insights) -> UIImage? {
@@ -36,7 +36,6 @@ struct GalaxyPicture: View {
                     Spacer()
                     Text("Teli").font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.glow)
                 }
-                Text("\(rated.count) movies and shows rated").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text2)
                 Spacer()
                 verdicts
                 if !facts.isEmpty { highlights.padding(.top, 14) }
@@ -48,40 +47,35 @@ struct GalaxyPicture: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// How much of it was good, in big, next to a slim bar split by verdict with how many of each.
+    /// How many, in big, over a slim bar split by verdict with how many of each. Both are as wide as
+    /// the picture, so big counts fit too.
     private var verdicts: some View {
         let counts = Verdict.allCases.map { v in (v: v, n: rated.filter { $0.verdict == v }.count) }.filter { $0.n > 0 }
-        let good = Double(rated.filter { $0.verdict == .good }.count) / Double(max(1, rated.count))
         let gap: CGFloat = 3, least: CGFloat = 6
-        let room = Self.size.width - 40 - 92 - gap * CGFloat(max(0, counts.count - 1)) - least * CGFloat(counts.count)
-        return HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: -1) {
-                Text("\(Int((good * 100).rounded()))%").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
-                Text("rated good").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text2)
+        let room = Self.size.width - 40 - gap * CGFloat(max(0, counts.count - 1)) - least * CGFloat(counts.count)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(rated.count)").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                Text("watched").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text2)
             }
+            HStack(spacing: gap) {
+                ForEach(counts, id: \.v) { c in
+                    Capsule().fill(Theme.verdict(c.v)).frame(width: least + room * CGFloat(c.n) / CGFloat(max(1, rated.count)))
+                }
+            }
+            .frame(height: 6)
+            HStack(spacing: 14) {
+                ForEach(counts, id: \.v) { c in
+                    HStack(spacing: 5) {
+                        Circle().fill(Theme.verdict(c.v)).frame(width: 6, height: 6)
+                        Text("\(c.n)").foregroundStyle(.white)
+                        Text(c.v == .dnf ? "Unfinished" : c.v.label).foregroundStyle(Theme.text2)
+                    }
+                    .fixedSize()
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
             .lineLimit(1)
-            .frame(width: 92, alignment: .leading)
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: gap) {
-                    ForEach(counts, id: \.v) { c in
-                        Capsule().fill(Theme.verdict(c.v)).frame(width: least + room * CGFloat(c.n) / CGFloat(max(1, rated.count)))
-                    }
-                }
-                .frame(height: 6)
-                HStack(spacing: 10) {
-                    ForEach(counts, id: \.v) { c in
-                        HStack(spacing: 4) {
-                            Circle().fill(Theme.verdict(c.v)).frame(width: 6, height: 6)
-                            Text("\(c.n)").foregroundStyle(.white)
-                            Text(c.v == .dnf ? "Unfinished" : c.v.label).foregroundStyle(Theme.text2)
-                        }
-                    }
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            }
-            .frame(width: Self.size.width - 40 - 92, alignment: .leading)
         }
     }
 
@@ -92,7 +86,7 @@ struct GalaxyPicture: View {
             insights.favorite.map { Fact(icon: "heart.fill", label: "Favorite genre", value: $0.name) },
             insights.decade.map { Fact(icon: "clock.fill", label: "Best decade", value: $0.name) },
             insights.director.map { Fact(icon: "video.fill", label: "Favorite director", value: $0.name) },
-            insights.toughest.map { Fact(icon: "hand.thumbsdown.fill", label: "Hardest to please", value: $0.name) },
+            Fact(icon: "person.fill", label: "My type", value: insights.type.name),
         ].compactMap { $0 }
     }
 
