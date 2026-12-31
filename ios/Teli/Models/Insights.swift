@@ -11,8 +11,8 @@ struct Insights {
     private(set) var decade: Share?
     /// The director of the most movies you rated good.
     private(set) var director: Share?
-    /// The least known title you rated good.
-    private(set) var secret: Title?
+    /// Where most of the shows you rated good come from.
+    private(set) var network: Share?
     /// Regions of the map holding something you've rated, the ones with the most first.
     private(set) var regions: [Int] = []
 
@@ -26,17 +26,17 @@ struct Insights {
         toughest = Self.standout(known, by: { $0.genres.filter { $0 != loved } }, where: poor, atLeast: 2)
         decade = Self.standout(known, by: { [$0.decade] }, where: good, atLeast: 2)
 
-        let films = known.filter { $0.t.type == .movie && !$0.t.creator.isEmpty }
-        let byDirector = Dictionary(grouping: films) { $0.t.creator }
-        director = byDirector.map { name, xs in Share(name: name, part: xs.filter { good($0.v) }.count, all: xs.count) }
-            .filter { $0.part >= 2 }
-            .max { a, b in a.part != b.part ? a.part < b.part : a.name > b.name }
-
-        // The catalog is in order of popularity; ones you added by hand come after it.
-        var last = -1
-        for (t, v) in known where good(v) && !t.isCustom {
-            if let i = catalog.order(of: t.id), i > last { last = i; secret = t }
+        /// Who made the most titles you rated good: a director for movies, a network for shows.
+        func maker(_ movies: Bool) -> Share? {
+            let made = known.filter { ($0.t.type == .movie) == movies && !$0.t.creator.isEmpty }
+            return Dictionary(grouping: made) { $0.t.creator }
+                .map { name, xs in Share(name: name, part: xs.filter { good($0.v) }.count, all: xs.count) }
+                .filter { $0.part >= 2 }
+                .max { a, b in a.part != b.part ? a.part < b.part : a.name > b.name }
         }
+        director = maker(true)
+        network = maker(false)
+
         var visits: [Int: Int] = [:]
         for r in rated {
             if let i = catalog.order(of: r.id), i < sky.hoodOf.count { visits[sky.hoodOf[i], default: 0] += 1 }

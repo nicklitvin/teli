@@ -1,8 +1,6 @@
 import SwiftUI
-import Charts
 
-/// Your galaxy to export, what stands out in your ratings, and charts: the verdict split, the last
-/// 30 days and top genres.
+/// Your galaxy to export, and what stands out in your ratings.
 struct StatsView: View {
     let rated: [Rating]
 
@@ -12,7 +10,7 @@ struct StatsView: View {
             EmptyState(icon: "chart.bar", title: "No stats yet", message: "Rate a few titles to see your stats.")
         } else {
             let insights = Insights(done)
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 if SkyData.shared.isReady { GalaxyCard(rated: done, insights: insights) }
                 HStack(spacing: 10) {
                     tile("\(done.count)", "rated")
@@ -20,90 +18,65 @@ struct StatsView: View {
                     tile("\(insights.regions.count)/\(SkyData.shared.hoods.count)", "regions visited")
                 }
                 highlights(insights)
-                card("Verdicts") {
-                    Chart(Verdict.allCases) { v in
-                        SectorMark(angle: .value("Count", done.filter { $0.verdict == v }.count), innerRadius: .ratio(0.62), angularInset: 2)
-                            .foregroundStyle(Theme.verdict(v))
-                            .annotation(position: .overlay) {
-                                let n = done.filter { $0.verdict == v }.count
-                                if n > 0 { Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onGlow) }
-                            }
-                    }
-                    .frame(height: 170)
-                }
-                card("Last 30 days") {
-                    let cal = Calendar.current
-                    let days = (0..<30).map { cal.startOfDay(for: Date().addingTimeInterval(-Double(29 - $0) * 86400)) }
-                    Chart {
-                        ForEach(days, id: \.self) { d in
-                            ForEach(Verdict.allCases) { v in
-                                BarMark(x: .value("Day", d, unit: .day),
-                                        y: .value("Rated", done.filter { cal.isDate($0.review.date, inSameDayAs: d) && $0.verdict == v }.count))
-                                    .foregroundStyle(Theme.verdict(v))
-                            }
-                        }
-                    }
-                    .chartYAxis(.hidden)
-                    .frame(height: 120)
-                }
-                bars("Genres", genres(done))
             }
         }
-    }
-
-    private struct GenreRow: Identifiable {
-        let name: String
-        var counts: [Verdict: Int] = [:]
-        var total: Int { counts.values.reduce(0, +) }
-        var id: String { name }
-    }
-
-    /// The genres you've rated most, split by verdict.
-    private func genres(_ done: [Rating]) -> [GenreRow] {
-        var rows: [String: GenreRow] = [:]
-        for r in done {
-            for g in Catalog.shared[r.id]?.genres ?? [] {
-                rows[g, default: GenreRow(name: g)].counts[r.verdict, default: 0] += 1
-            }
-        }
-        return Array(rows.values.sorted { a, b in a.total != b.total ? a.total > b.total : a.name < b.name }.prefix(6))
     }
 
     private struct Highlight: Identifiable {
-        let icon: String, label: String, value: String, detail: String
+        let icon: String, label: String, detail: String, share: Insights.Share
+        var color: Color = Theme.verdict(.good)
         var id: String { label }
     }
 
+    /// Two tiles to a row; with an odd number, the first gets a row of its own.
     @ViewBuilder private func highlights(_ x: Insights) -> some View {
-        let rows: [Highlight] = [
-            x.favorite.map { Highlight(icon: "heart.fill", label: "Favorite genre", value: $0.name, detail: "\($0.part) of \($0.all) good") },
-            x.toughest.map { Highlight(icon: "hand.thumbsdown.fill", label: "Hardest to please", value: $0.name, detail: "\($0.part) of \($0.all) bad or unfinished") },
-            x.decade.map { Highlight(icon: "clock.fill", label: "Best decade", value: $0.name, detail: "\($0.part) of \($0.all) good") },
-            x.director.map { Highlight(icon: "video.fill", label: "Favorite director", value: $0.name, detail: "\($0.part) movies rated good") },
-            x.secret.map { Highlight(icon: "sparkles", label: "Least known favorite", value: $0.title, detail: String($0.year)) },
+        let all: [Highlight] = [
+            x.favorite.map { Highlight(icon: "heart.fill", label: "Favorite genre", detail: "\($0.part) of \($0.all) good", share: $0) },
+            x.toughest.map { Highlight(icon: "hand.thumbsdown.fill", label: "Hardest to please", detail: "\($0.part) of \($0.all) bad or unfinished", share: $0, color: Theme.verdict(.bad)) },
+            x.decade.map { Highlight(icon: "clock.fill", label: "Best decade", detail: "\($0.part) of \($0.all) good", share: $0) },
+            x.director.map { Highlight(icon: "video.fill", label: "Favorite director", detail: "\($0.part) of \($0.all) good", share: $0) },
+            x.network.map { Highlight(icon: "tv.fill", label: "Favorite network", detail: "\($0.part) of \($0.all) good", share: $0) },
         ].compactMap { $0 }
-        if !rows.isEmpty {
-            card("Highlights") {
-                VStack(spacing: 14) {
-                    ForEach(rows) { row in
-                        HStack(spacing: 12) {
-                            Image(systemName: row.icon)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.accentText)
-                                .frame(width: 26)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(row.label).font(.system(size: 12)).foregroundStyle(Theme.text2)
-                                Text(row.value).font(.system(size: 16, weight: .bold)).lineLimit(2)
-                            }
-                            Spacer(minLength: 8)
-                            Text(row.detail).font(.system(size: 12)).foregroundStyle(Theme.text2).multilineTextAlignment(.trailing)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
+        let first = all.count % 2
+        VStack(spacing: 10) {
+            if first == 1 { highlight(all[0], wide: true) }
+            ForEach(Array(stride(from: first, to: all.count, by: 2)), id: \.self) { i in
+                HStack(spacing: 10) {
+                    highlight(all[i])
+                    highlight(all[i + 1])
                 }
+                .fixedSize(horizontal: false, vertical: true)  // both as tall as the taller one
             }
         }
+    }
+
+    private func highlight(_ h: Highlight, wide: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: h.icon).font(.system(size: 11, weight: .bold)).foregroundStyle(h.color).accessibilityHidden(true)
+                Text(h.label).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Text(h.share.name)
+                .font(.system(size: wide ? 30 : 20, weight: .bold))
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .padding(.top, 6)
+            Spacer(minLength: 14)
+            // How much of it that was.
+            Capsule().fill(Color.white.opacity(0.09))
+                .overlay {
+                    GeometryReader { g in
+                        Capsule().fill(h.color).frame(width: g.size.width * CGFloat(h.share.part) / CGFloat(max(1, h.share.all)))
+                    }
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+            Text(h.detail).font(.system(size: 12)).foregroundStyle(Theme.text2).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 7)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.border))
+        .accessibilityElement(children: .combine)
     }
 
     private func tile(_ value: String, _ label: String) -> some View {
@@ -112,46 +85,7 @@ struct StatsView: View {
             Text(label).font(.system(size: 12)).foregroundStyle(Theme.text2)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
-    }
-
-    private func card<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.text2)
-            content()
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border))
-    }
-
-    /// Longest first, each split by verdict in the same colors as above.
-    private func bars(_ title: String, _ rows: [GenreRow]) -> some View {
-        let most = Double(rows.map(\.total).max() ?? 1)
-        return card(title) {
-            VStack(spacing: 12) {
-                ForEach(rows) { row in
-                    HStack(spacing: 12) {
-                        Text(row.name).font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(width: 88, alignment: .leading)
-                        GeometryReader { g in
-                            HStack(spacing: 0) {
-                                ForEach(Verdict.allCases) { v in
-                                    Rectangle().fill(Theme.verdict(v))
-                                        .frame(width: g.size.width * Double(row.counts[v] ?? 0) / most)
-                                }
-                            }
-                            .clipShape(Capsule())
-                        }
-                        .frame(height: 8)
-                        Text("\(row.total)").font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(Theme.text2)
-                            .frame(minWidth: 24, alignment: .trailing)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.border))
     }
 }

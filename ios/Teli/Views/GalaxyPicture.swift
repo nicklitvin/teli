@@ -1,13 +1,13 @@
 import SwiftUI
 
 /// Your galaxy as a picture to share: the map as it is in the app, only without the glow, with your
-/// ratings on it. Below it, how you rated and a few highlights. Always drawn at `size`.
+/// ratings on it and no names. Below it, how you rated and a few highlights. Always drawn at `size`.
 struct GalaxyPicture: View {
     let rated: [Rating]
     let insights: Insights
 
-    static let size = CGSize(width: 360, height: 540)  // 1080 x 1620 once exported
-    private static let top: CGFloat = 74, bottom: CGFloat = 148
+    static let size = CGSize(width: 360, height: 580)  // 1080 x 1740 once exported
+    private static let top: CGFloat = 74, bottom: CGFloat = 186
 
     /// Draws it; nil if the map is missing.
     @MainActor static func render(_ rated: [Rating], _ insights: Insights) -> UIImage? {
@@ -48,57 +48,73 @@ struct GalaxyPicture: View {
         .environment(\.colorScheme, .dark)
     }
 
-    /// One bar split by verdict, with how many of each under it.
+    /// How much of it was good, in big, next to a slim bar split by verdict with how many of each.
     private var verdicts: some View {
         let counts = Verdict.allCases.map { v in (v: v, n: rated.filter { $0.verdict == v }.count) }.filter { $0.n > 0 }
-        let gap: CGFloat = 2
-        let room = Self.size.width - 40 - gap * CGFloat(max(0, counts.count - 1))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: gap) {
-                ForEach(counts, id: \.v) { c in
-                    Rectangle().fill(Theme.verdict(c.v)).frame(width: room * CGFloat(c.n) / CGFloat(max(1, rated.count)))
-                }
+        let good = Double(rated.filter { $0.verdict == .good }.count) / Double(max(1, rated.count))
+        let gap: CGFloat = 3, least: CGFloat = 6
+        let room = Self.size.width - 40 - 92 - gap * CGFloat(max(0, counts.count - 1)) - least * CGFloat(counts.count)
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: -1) {
+                Text("\(Int((good * 100).rounded()))%").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                Text("rated good").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.text2)
             }
-            .frame(height: 10)
-            .clipShape(Capsule())
-            HStack(spacing: 14) {
-                ForEach(counts, id: \.v) { c in
-                    HStack(spacing: 5) {
-                        Circle().fill(Theme.verdict(c.v)).frame(width: 7, height: 7)
-                        Text("\(c.n)").foregroundStyle(.white).monospacedDigit()
-                        Text(c.v.label).foregroundStyle(Theme.text2)
+            .lineLimit(1)
+            .frame(width: 92, alignment: .leading)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: gap) {
+                    ForEach(counts, id: \.v) { c in
+                        Capsule().fill(Theme.verdict(c.v)).frame(width: least + room * CGFloat(c.n) / CGFloat(max(1, rated.count)))
                     }
                 }
+                .frame(height: 6)
+                HStack(spacing: 10) {
+                    ForEach(counts, id: \.v) { c in
+                        HStack(spacing: 4) {
+                            Circle().fill(Theme.verdict(c.v)).frame(width: 6, height: 6)
+                            Text("\(c.n)").foregroundStyle(.white)
+                            Text(c.v == .dnf ? "Unfinished" : c.v.label).foregroundStyle(Theme.text2)
+                        }
+                    }
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             }
-            .font(.system(size: 12, weight: .semibold))
-            .lineLimit(1)
+            .frame(width: Self.size.width - 40 - 92, alignment: .leading)
         }
     }
 
-    private var facts: [(label: String, value: String)] {
-        let all: [(label: String, value: String?)] = [
-            ("Favorite genre", insights.favorite?.name),
-            ("Best decade", insights.decade?.name),
-            ("Favorite director", insights.director?.name),
-            ("Least known favorite", insights.secret?.title),
-        ]
-        return all.compactMap { f in f.value.map { (label: f.label, value: $0) } }
+    private struct Fact { let icon: String, label: String, value: String }
+
+    private var facts: [Fact] {
+        [
+            insights.favorite.map { Fact(icon: "heart.fill", label: "Favorite genre", value: $0.name) },
+            insights.decade.map { Fact(icon: "clock.fill", label: "Best decade", value: $0.name) },
+            insights.director.map { Fact(icon: "video.fill", label: "Favorite director", value: $0.name) },
+            insights.network.map { Fact(icon: "tv.fill", label: "Favorite network", value: $0.name) },
+        ].compactMap { $0 }
     }
 
-    /// Two columns of label and value, a thin line above each row.
+    /// Two tiles to a row.
     private var highlights: some View {
         let rows = stride(from: 0, to: facts.count, by: 2).map { Array(facts[$0..<min($0 + 2, facts.count)]) }
-        return VStack(spacing: 7) {
+        return VStack(spacing: 8) {
             ForEach(rows.indices, id: \.self) { r in
-                Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5)
-                HStack(alignment: .top, spacing: 16) {
+                HStack(spacing: 8) {
                     ForEach(rows[r], id: \.label) { f in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(f.label).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.text2)
-                            Text(f.value).font(.system(size: 13.5, weight: .bold)).foregroundStyle(.white).minimumScaleFactor(0.75)
+                        HStack(spacing: 9) {
+                            Image(systemName: f.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.glow).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(f.label).font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.text2)
+                                Text(f.value).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).minimumScaleFactor(0.7)
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 0)
                         }
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 11)
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.07)))
                     }
                 }
             }
@@ -113,9 +129,6 @@ struct GalaxyPicture: View {
         let links = GalaxyView.constellations(stars.map(\.i), sky: sky)
         let many = stars.count > 60
         return Canvas { ctx, size in
-            // Genres are named as on the app's map (counted as already showing, so none are half faded in).
-            let targets = GalaxyView.Targets()
-            for id in sky.hoods.indices { targets.shownHoods[id] = .distantPast }
             let e = sky.extent
             let room = size.height - Self.top - Self.bottom
             let fit = min(size.width / e.width, room / e.height)
@@ -123,7 +136,8 @@ struct GalaxyPicture: View {
             GalaxyView.draw(ctx: &ctx, size: size, cam: GalaxyView.Camera(x: e.midX, y: e.midY - off, s: fit, fit: fit), sky: sky,
                             byHood: GalaxyView.byHood(sky), rated: stars, watch: [], links: links, only: nil, highlight: nil,
                             picked: [], selected: nil, top: Self.top, bottom: Self.bottom, pins: [], hop: nil,
-                            targets: targets, now: Date(), still: false, flat: true, starSize: many ? 0.85 : 1.15)
+                            targets: GalaxyView.Targets(), now: Date(), still: false,  // no genre names: none count as showing yet
+                            flat: true, starSize: many ? 0.85 : 1.15)
         }
     }
 }
