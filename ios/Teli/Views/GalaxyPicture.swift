@@ -111,12 +111,11 @@ struct GalaxyPicture: View {
             Catalog.shared.order(of: r.id).flatMap { $0 < sky.count ? (i: $0, v: r.verdict) : nil }
         }
         let links = GalaxyView.constellations(stars.map(\.i), sky: sky)
-        let shown = insights.regions.prefix(6)
         let many = stars.count > 60
         return Canvas { ctx, size in
-            // Only the genres you've rated most are named: they count as already showing on a moving map.
+            // Genres are named as on the app's map (counted as already showing, so none are half faded in).
             let targets = GalaxyView.Targets()
-            for id in shown { targets.shownHoods[id] = .distantPast }
+            for id in sky.hoods.indices { targets.shownHoods[id] = .distantPast }
             let e = sky.extent
             let room = size.height - Self.top - Self.bottom
             let fit = min(size.width / e.width, room / e.height)
