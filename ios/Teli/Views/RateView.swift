@@ -12,7 +12,7 @@ struct RateView: View {
     @FocusState private var writing: Bool
     @State private var again = false
 
-    private static let icon: [Verdict: String] = [.good: "hand.thumbsup.fill", .ok: "face.smiling", .bad: "hand.thumbsdown.fill", .dnf: "pause.fill"]
+    private static let icon: [Verdict: String] = [.good: "hand.thumbsup.fill", .ok: Icon.neutral, .bad: "hand.thumbsdown.fill", .dnf: "pause.fill"]
 
     var body: some View {
         if let t = Catalog.shared[id] {
@@ -39,8 +39,7 @@ struct RateView: View {
                             ForEach(Verdict.allCases) { v in
                                 Button { verdict = v } label: {
                                     VStack(spacing: 8) {
-                                        Image(systemName: Self.icon[v] ?? "circle")
-                                            .font(.system(size: 22))
+                                        Icon(name: Self.icon[v] ?? "circle", size: 22)
                                             .frame(width: 58, height: 58)
                                             .background(Circle().fill(verdict == v ? Theme.verdict(v) : Color.white.opacity(0.07)))
                                             .foregroundStyle(verdict == v ? Theme.onGlow : Theme.verdict(v))

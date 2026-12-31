@@ -32,6 +32,47 @@ enum Theme {
     }
 }
 
+// MARK: Icons
+
+/// 😐 for "ok", in one color like the icons beside it: SF Symbols only has a smiling face.
+struct NeutralFace: Shape {
+    /// Solid with the features cut out, like a filled symbol, or an outline.
+    var filled = true
+
+    /// Fill it with `eoFill: true`, so what's inside the circle is cut out.
+    func path(in rect: CGRect) -> Path {
+        let d = min(rect.width, rect.height)
+        let x = rect.midX - d / 2, y = rect.midY - d / 2
+        func box(_ bx: Double, _ by: Double, _ w: Double, _ h: Double) -> CGRect {
+            CGRect(x: x + d * bx, y: y + d * by, width: d * w, height: d * h)
+        }
+        var p = Path()
+        p.addEllipse(in: box(0, 0, 1, 1))
+        if !filled { p.addEllipse(in: box(0.09, 0.09, 0.82, 0.82)) }
+        p.addEllipse(in: box(0.28, 0.31, 0.12, 0.16))
+        p.addEllipse(in: box(0.6, 0.31, 0.12, 0.16))
+        let mouth = box(0.28, 0.63, 0.44, 0.09)
+        p.addRoundedRect(in: mouth, cornerSize: CGSize(width: mouth.height / 2, height: mouth.height / 2))
+        return p
+    }
+}
+
+/// An icon by its SF Symbol name, or one of the neutral faces below.
+struct Icon: View {
+    static let neutral = "neutral", neutralOutline = "neutral.outline"
+    let name: String
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+
+    var body: some View {
+        if name == Self.neutral || name == Self.neutralOutline {
+            NeutralFace(filled: name == Self.neutral).fill(style: FillStyle(eoFill: true)).frame(width: size, height: size)
+        } else {
+            Image(systemName: name).font(.system(size: size, weight: weight))
+        }
+    }
+}
+
 // MARK: Posters
 
 /// A poster: the image when it loads, over generated art (a gradient and the title) that doubles as placeholder and fallback.

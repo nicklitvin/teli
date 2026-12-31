@@ -1611,7 +1611,7 @@ struct GalaxyView: View {
             withAnimation(.snappy(duration: 0.2)) { action() }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
+                Icon(name: icon, size: 18, weight: .semibold).foregroundStyle(tint)
                     .frame(height: 22).padding(.bottom, 6)
                 Text(label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
                 if let hint { Text(hint).font(.system(size: 12.5)).foregroundStyle(Theme.text2) }
@@ -1669,7 +1669,7 @@ struct GalaxyView: View {
             VStack(spacing: 8) {
                 tileRow {
                     verdictTile(.good, icon: "hand.thumbsup")
-                    verdictTile(.ok, icon: "face.smiling")
+                    verdictTile(.ok, icon: Icon.neutralOutline)
                     verdictTile(.bad, icon: "hand.thumbsdown")
                 }
                 tileRow {
