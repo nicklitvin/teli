@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.22.0", date: "2026-12-31", items: [
+            "Contact support in Settings: write your message and send it without leaving Teli",
+        ]),
         Note(version: "1.21.1", date: "2026-12-27", items: [
             "Teli asks about notifications the first time you open it (iPhone)",
         ]),

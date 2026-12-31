@@ -136,6 +136,23 @@ final class Screenshots: XCTestCase {
         try shoot("reminder")
     }
 
+    /// Not for the listing: writes to support from Settings.
+    func testSupport() throws {
+        app.buttons["Settings"].firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Contact support'")).firstMatch
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your stats'")).firstMatch.waitForExistence(timeout: 10))
+        for _ in 0..<5 where !row.exists || !row.isHittable { app.swipeUp() }
+        row.tap()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Your message'")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        box.tap()
+        box.typeText("Test message from the screenshot run")
+        sleep(1)
+        try shoot("support")
+        XCTAssertTrue(app.buttons["Send"].isEnabled)
+    }
+
     func testStats() throws {
         app.buttons["Settings"].firstMatch.tap()
         sleep(2)

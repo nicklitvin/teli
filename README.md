@@ -59,7 +59,7 @@ Finally run `npm run map` to lay the catalog out for the Galaxy (about a minute)
 
 ## Usage tracking
 
-The app sends which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`ios/Teli/Models/Track.swift`); the website sends nothing. No SDK, no account: a random ID per install, and never a title, a search's words or a note. Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (debug and TestFlight builds): filter on `test_build = false` for real people.
+The app sends which controls get used to Teli's own [Mixpanel project](https://mixpanel.com/project/4094708) (`ios/Teli/Models/Track.swift`); the website sends nothing. No SDK, no account: a random ID per install, and never a title, a search's words or a note. The one exception is a message someone writes in Settings > Contact support. Events wait on the device while offline. Every event has `platform`, `app_version` and `test_build` (debug and TestFlight builds): filter on `test_build = false` for real people.
 
 | Event | Properties |
 | --- | --- |
@@ -77,7 +77,8 @@ The app sends which controls get used to Teli's own [Mixpanel project](https://m
 | `guide_open` | `from` (first visit, settings) |
 | `update_offer` (iPhone) | `choice` (update, skip, later) |
 | `weekly_reminder` (iPhone) | `on` |
-| `settings_open`, `stats_open`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `reset_everything` | |
+| `support_message` | `message`, plus `message_2`… past Mixpanel's 255 bytes (it may hold an email address to reply to) |
+| `support_open`, `settings_open`, `stats_open`, `hidden_titles_open`, `earlier_updates_open`, `backup_export`, `reset_everything` | |
 | `backup_import` | `from` (iPhone: found, settings) |
 | `auto_save` (iPhone) | `on` |
 | `remove_ads_ask`, `remove_ads_result`, `remove_ads_restore` (iPhone) | `from` (ad, settings); `value` (bought, cancelled, pending, failed, unavailable); `found` |

@@ -45,6 +45,7 @@ in the target's Copy Bundle Resources.
 | `Views/GalaxyView.swift` | The home screen, filling the display: the map in a Canvas, your picks as a row of cards (swipe and the map flies from one to the next), and one row with search, filters, zoom and the settings gear. The filter sheet holds For you / Discover / Watched / Saved, sort and rating, type, genres, decades, themes and creators |
 | `Views/StatsView.swift` | Your stats (Swift Charts), on their own page, opened from Settings |
 | `Views/SettingsView.swift` | The stats and hidden-titles pages, export / import / reset (each confirmed), the guide, version and notes |
+| `Views/SupportView.swift`, `Models/Message.swift` | Contact support: a message written in the app and sent to Mixpanel |
 | `Views/GuideView.swift` | How Teli works, on one page: shown on first launch and from Settings |
 | `Views/RateView.swift`, `DetailView.swift`, `Components.swift` | Rating sheet (verdict, a short note, would watch again), title page, shared pieces |
 

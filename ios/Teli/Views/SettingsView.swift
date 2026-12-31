@@ -18,6 +18,7 @@ struct SettingsView: View {
     /// A backup in Teli's folder that differs from what's here.
     @State private var found: AutoSave.Found?
     @State private var choosing = false
+    @State private var contacting = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -133,9 +134,11 @@ struct SettingsView: View {
                         row("hand.raised", "Privacy policy", "Your ratings stay on this device", chevron: true)
                     }
                     Divider().overlay(Theme.border)
-                    Link(destination: URL(string: "https://teli-beta.vercel.app/support.html")!) {
-                        row("envelope", "Support", "Help, or report a problem", chevron: true)
-                    }
+                    Button {
+                        contacting = true
+                        Track.log("support_open")
+                    } label: { row("envelope", "Contact support", "Report a problem or share an idea", chevron: true) }
+                        .buttonStyle(.plain)
                     Divider().overlay(Theme.border)
                     PatchNote(note: Version.notes[0], latest: true)
                     Divider().overlay(Theme.border)
@@ -144,6 +147,11 @@ struct SettingsView: View {
             }
         }
         .onAppear { prepareExport() }
+        .sheet(isPresented: $contacting) {
+            SupportView()
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.bg)
+        }
         // Again after a visit to iOS Settings, where it can be allowed or refused.
         .task(id: phase) {
             findBackup()
