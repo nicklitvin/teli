@@ -92,7 +92,7 @@ struct GalaxyPicture: View {
             insights.favorite.map { Fact(icon: "heart.fill", label: "Favorite genre", value: $0.name) },
             insights.decade.map { Fact(icon: "clock.fill", label: "Best decade", value: $0.name) },
             insights.director.map { Fact(icon: "video.fill", label: "Favorite director", value: $0.name) },
-            insights.network.map { Fact(icon: "tv.fill", label: "Favorite network", value: $0.name) },
+            insights.toughest.map { Fact(icon: "hand.thumbsdown.fill", label: "Hardest to please", value: $0.name) },
         ].compactMap { $0 }
     }
 

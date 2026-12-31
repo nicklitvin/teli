@@ -35,7 +35,6 @@ struct StatsView: View {
             x.toughest.map { Highlight(icon: "hand.thumbsdown.fill", label: "Hardest to please", detail: "\($0.part) of \($0.all) bad or unfinished", share: $0, color: Theme.verdict(.bad)) },
             x.decade.map { Highlight(icon: "clock.fill", label: "Best decade", detail: "\($0.part) of \($0.all) good", share: $0) },
             x.director.map { Highlight(icon: "video.fill", label: "Favorite director", detail: "\($0.part) of \($0.all) good", share: $0) },
-            x.network.map { Highlight(icon: "tv.fill", label: "Favorite network", detail: "\($0.part) of \($0.all) good", share: $0) },
         ].compactMap { $0 }
         let first = all.count % 2
         VStack(spacing: 10) {
