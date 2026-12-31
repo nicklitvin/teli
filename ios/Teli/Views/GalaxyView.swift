@@ -732,7 +732,8 @@ struct GalaxyView: View {
 
     static func draw(ctx: inout GraphicsContext, size: CGSize, cam c: Camera, sky: SkyData, byHood: [[Int]], rated: [(i: Int, v: Verdict)],
                      watch: [Int], links: [(Int, Int)], only: Set<Int>?, highlight: Set<Int>?,
-                     picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, tag: CGRect = .null, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool) {
+                     picked: Set<String>, selected: Int?, top: CGFloat, bottom: CGFloat, tag: CGRect = .null, pins: [Int], hop: Hop?, targets: Targets, now: Date, still: Bool,
+                     dimmed: Double = 0.08, starSize: Double = 1) {
         targets.titles = []
         targets.hoods = []
         let was = (titles: targets.shownTitles, hoods: targets.shownHoods)
@@ -787,7 +788,7 @@ struct GalaxyView: View {
                     }
                 }
                 let color = sky.hoods[hid].color
-                if highlight != nil { ctx.fill(dim, with: .color(color.opacity(0.08))) }
+                if highlight != nil { ctx.fill(dim, with: .color(color.opacity(dimmed))) }
                 ctx.fill(bright, with: .color(color.opacity(highlight != nil ? 0.95 : 0.55)))
             }
         }
@@ -809,7 +810,7 @@ struct GalaxyView: View {
         for (i, v) in rated {
             let x = sx(sky.xs[i]), y = sy(sky.ys[i])
             guard onScreen(x, y, 12) else { continue }
-            let big = v == .good ? 1.25 : v == .ok ? 1 : 0.8
+            let big = (v == .good ? 1.25 : v == .ok ? 1 : 0.8) * starSize
             let halo = (5 + grow) * big, core = (1.8 + grow * 0.45) * big
             let color = Theme.verdict(v)
             ctx.opacity = faded(i) ? 0.22 : 1

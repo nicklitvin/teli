@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.23.1", date: "2026-12-31", items: [
+            "Your own stars stand out in the picture of your galaxy",
+        ]),
         Note(version: "1.23.0", date: "2026-12-31", items: [
             "The top left of the map says what you’re looking at: For you, Discover, Watched or Saved",
             "Export your galaxy: a picture of everything you’ve rated, in Your stats",

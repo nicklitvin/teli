@@ -7,7 +7,7 @@ struct GalaxyPicture: View {
     let insights: Insights
 
     static let size = CGSize(width: 360, height: 450)  // 1080 x 1350 once exported
-    private static let top: CGFloat = 72, bottom: CGFloat = 78
+    private static let top: CGFloat = 84, bottom: CGFloat = 78
 
     /// Draws it; nil if the map is missing.
     @MainActor static func render(_ rated: [Rating], _ insights: Insights) -> UIImage? {
@@ -58,15 +58,18 @@ struct GalaxyPicture: View {
         // Only the regions you've been to are named: they count as already showing on a moving map.
         let targets = GalaxyView.Targets()
         for id in insights.regions { targets.shownHoods[id] = .distantPast }
+        // Everything else steps back, so your stars are what you see.
+        let yours = Set(stars.map(\.i))
+        let names = Set(sky.hoods.filter { insights.regions.contains($0.id) }.map(\.label))
         return Canvas { ctx, size in
             let e = sky.extent
             let room = size.height - Self.top - Self.bottom
             let fit = min(size.width / e.width, room / e.height)
             let off = (Self.top - Self.bottom) / 2 / fit
             GalaxyView.draw(ctx: &ctx, size: size, cam: GalaxyView.Camera(x: e.midX, y: e.midY - off, s: fit, fit: fit), sky: sky,
-                            byHood: GalaxyView.byHood(sky), rated: stars, watch: [], links: links, only: nil, highlight: nil,
-                            picked: [], selected: nil, top: Self.top, bottom: Self.bottom, pins: [], hop: nil,
-                            targets: targets, now: Date(), still: false)
+                            byHood: GalaxyView.byHood(sky), rated: stars, watch: [], links: links, only: nil, highlight: yours,
+                            picked: names, selected: nil, top: Self.top, bottom: Self.bottom, pins: [], hop: nil,
+                            targets: targets, now: Date(), still: false, dimmed: 0.2, starSize: 1.7)
         }
     }
 }
