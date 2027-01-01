@@ -1,0 +1,38 @@
+# Shows Teli's App Review submission or, with "submit", sends the version and its purchases to Apple
+# (ios/listing/review.py). Only runs by hand.
+name: App Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        default: status
+        options: [status, submit]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/key.p8"
+          export ASC_KEY_PATH="$RUNNER_TEMP/key.p8"
+          pip install --quiet pyjwt cryptography requests
+          python3 ios/listing/review.py "$ACTION"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"

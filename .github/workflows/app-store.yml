@@ -4,7 +4,8 @@
 #   - Merging a listing change to main uploads it as a draft.
 #   - On other branches it only reports what App Store Connect has now.
 #   - Actions > App Store > Run workflow > "submit" sends the listing and newest build to Apple's
-#     review. Nothing else does.
+#     review. App Review (app-review.yml) does too, with any purchase.
+#   - "replace" withdraws a version that isn't out yet and puts this one in its place as a draft.
 name: App Store
 
 on:
@@ -21,7 +22,7 @@ on:
         description: What to do
         type: choice
         default: status
-        options: [status, listing, submit]
+        options: [status, listing, replace, submit]
 
 permissions:
   contents: read
