@@ -41,7 +41,18 @@ platform :ios do
 
   desc "Withdraw an approved or waiting version that isn't out yet, and put this one in its place as a draft."
   lane :replace do
-    upload(submit_for_review: false, reject_if_possible: true)
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    old = app.get_pending_release_app_store_version || app.get_in_review_app_store_version
+    if old && old.version_string != APP_VERSION
+      UI.message("Withdrawing #{old.version_string}: #{app.reject_version_if_possible!}")
+      20.times do
+        break if app.get_edit_app_store_version
+        sleep 15
+      end
+    end
+    draft = app.get_edit_app_store_version
+    UI.user_error!("Apple still holds the old version") unless draft || !old
+    upload(submit_for_review: false)
   end
 
   desc "Upload the listing and send it, with the newest build, to App Review."
@@ -62,7 +73,6 @@ platform :ios do
       skip_binary_upload: true,
       overwrite_screenshots: true,
       submit_for_review: options[:submit_for_review],
-      reject_if_possible: options[:reject_if_possible] || false,
       # Once Apple approves it, you press Release.
       automatic_release: false,
       submission_information: { add_id_info_uses_idfa: false },
