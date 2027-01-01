@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Teli's App Review submission: shows it or, with "submit", sends the version in project.yml and any purchase
+"""Teli's App Review submission: shows it or, with "withdraw", takes back an approved version that isn't out yet or, with "submit", sends the version in project.yml and any purchase
 Apple hasn't approved yet. The listing itself is uploaded by fastlane. These logs are public: no contact details."""
 import os
 import re
@@ -94,9 +94,39 @@ def contents(api, submission):
             for i in data]
 
 
+def withdraw(api, app):
+    """Never releases or deletes anything: only asks Apple to drop the approved version from its submission."""
+    def status():
+        return api.get(f"/v1/appStoreVersions/{old['id']}")["data"]["attributes"]["appVersionState"]
+
+    old = next((v for v in api.all(f"/v1/apps/{app['id']}/appStoreVersions")
+                if v["attributes"]["appVersionState"] == "PENDING_DEVELOPER_RELEASE"), None)
+    if not old or old["attributes"]["versionString"] == VERSION:
+        return print("Nothing to withdraw.")
+    for s in api.all("/v1/reviewSubmissions", **{"filter[app]": app["id"]}):
+        items = contents(api, s)
+        if old["id"] not in [x for _, (_, x) in items]:
+            continue
+        print(f"Submission with {old['attributes']['versionString']}: {s['attributes']['state']}")
+        item = next(i for i, (_, x) in items if x == old["id"])
+        for type_, id_, change in (("reviewSubmissionItems", item["id"], {"removed": True}), ("reviewSubmissions", s["id"], {"canceled": True})):
+            try:
+                api.patch(type_, id_, change)
+                print(f"Accepted: {type_} {change}")
+            except APIError as e:
+                print(f"Refused: {e}")
+            for _ in range(4):
+                if status() != "PENDING_DEVELOPER_RELEASE":
+                    return print(f"Withdrawn: {status()}")
+                time.sleep(5)
+    sys.exit(f"Still {status()}")
+
+
 def main():
     api = ASC()
     app = api.all("/v1/apps", **{"filter[bundleId]": BUNDLE})[0]
+    if sys.argv[1:] == ["withdraw"]:
+        return withdraw(api, app)
     version = next(v for v in api.all(f"/v1/apps/{app['id']}/appStoreVersions") if v["attributes"]["versionString"] == VERSION)
     print(f"Version {VERSION}: {version['attributes'].get('appVersionState')}")
     build = api.get(f"/v1/appStoreVersions/{version['id']}/build").get("data")

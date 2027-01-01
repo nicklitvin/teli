@@ -9,7 +9,7 @@ on:
         description: What to do
         type: choice
         default: status
-        options: [status, submit]
+        options: [status, withdraw, submit]
 
 permissions:
   contents: read
