@@ -10,6 +10,9 @@ enum Version {
     }
 
     static let notes: [Note] = [
+        Note(version: "1.26.1", date: "2027-01-01", items: [
+            "Swipe down to close a title’s page: no more X in the corner",
+        ]),
         Note(version: "1.26.0", date: "2026-12-31", items: [
             "Highlights now say what type of viewer you are",
         ]),

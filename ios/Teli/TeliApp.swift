@@ -75,6 +75,7 @@ struct RootView: View {
         }
         .sheet(item: $router.detail) { item in
             NavigationStack { DetailView(id: item.id) }
+                .presentationDragIndicator(.visible)
                 .presentationBackground(Theme.bg)
         }
         .sheet(isPresented: $router.guide, onDismiss: { guided = true }) {

@@ -153,6 +153,19 @@ final class Screenshots: XCTestCase {
         XCTAssertTrue(app.buttons["Send"].isEnabled)
     }
 
+    /// Not for the listing: a title's page has no X, and a swipe down closes it.
+    func testTitlePage() throws {
+        let rate = app.buttons["Rate"].firstMatch
+        rate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -50)).tap()
+        let save = app.buttons["Rate it"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        sleep(1)
+        try shoot("title")
+        XCTAssertFalse(app.navigationBars.buttons.firstMatch.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+    }
+
     func testStats() throws {
         app.buttons["Settings"].firstMatch.tap()
         sleep(2)

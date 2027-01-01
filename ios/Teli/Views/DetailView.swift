@@ -4,6 +4,7 @@ import SwiftUI
 /// titles like it, and more from the same director or network.
 struct DetailView: View {
     let id: String
+    var pushed = false
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -123,12 +124,9 @@ struct DetailView: View {
                 .padding(20)
             }
             .background(Theme.bg.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { router.detail = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
-                }
-            }
-            .navigationDestination(for: Router.Item.self) { item in DetailView(id: item.id) }
+            // The first page closes by swiping down; ones opened from it have the bar for its back button.
+            .toolbar(pushed ? .visible : .hidden, for: .navigationBar)
+            .navigationDestination(for: Router.Item.self) { item in DetailView(id: item.id, pushed: true) }
             .sheet(isPresented: $rating) {
                 RateView(id: id).presentationDragIndicator(.visible).presentationBackground(Theme.bg)
             }
