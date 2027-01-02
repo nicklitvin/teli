@@ -154,8 +154,17 @@ def main():
         return
     if any(s["attributes"]["state"] in ("WAITING_FOR_REVIEW", "IN_REVIEW") for s in submissions):
         sys.exit("Already with Apple.")
-    if not build:
-        sys.exit("No build on this version yet.")
+    # A draft made from an older version keeps that version's build, so always attach this one's newest.
+    builds = api.get("/v1/builds", **{"filter[app]": app["id"], "filter[preReleaseVersion.version]": VERSION,
+                                      "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": 1})["data"]
+    if not builds:
+        sys.exit(f"No finished build of {VERSION} yet.")
+    if not build or build["id"] != builds[0]["id"]:
+        api.call("PATCH", f"/v1/appStoreVersions/{version['id']}/relationships/build", {"data": {"type": "builds", "id": builds[0]["id"]}})
+        now = api.get(f"/v1/appStoreVersions/{version['id']}/build")["data"]
+        if now["id"] != builds[0]["id"]:
+            sys.exit("Apple kept the old build: not submitted.")
+        print(f"Attached build {now['attributes']['version']}")
     s = next((s for s in submissions if s["attributes"]["state"] in ("UNRESOLVED_ISSUES", "READY_FOR_REVIEW")), None)
     s = s or api.create("reviewSubmissions", {"platform": "IOS"}, {"app": rel("apps", app["id"])})
     have = contents(api, s)
